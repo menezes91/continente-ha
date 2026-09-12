@@ -146,10 +146,12 @@ class ShoppingSync:
         except Exception:
             return []
 
-    def search(self, query: str, limit: int = 12) -> list[dict]:
+    def search(self, query: str, limit: int = 100, start: int = 0) -> dict:
         """Pesquisa livre, para quando nenhuma hipótese serve."""
-        results = self.continente.search(query, limit=limit)["results"]
-        return [{**p, "origin": "pesquisa", "score": None} for p in results]
+        found = self.continente.search(query, limit=limit, start=start)
+        return {**found, "results": [
+            {**p, "origin": "pesquisa", "score": None}
+            for p in found["results"]]}
 
     # ------------------------------------------------------- as decisões
 
@@ -163,6 +165,30 @@ class ShoppingSync:
         if replace:
             return self.store.set(term, pid, name, quantity)
         return self.store.add(term, pid, name, quantity)
+
+    def map_items(self, term: str, choices: list[dict],
+                  quantity: float = 1.0) -> list[dict]:
+        """Guarda, numa única decisão, todos os produtos aceites para um item."""
+        unique = []
+        seen = set()
+        for choice in choices:
+            pid = str(choice.get("pid", "")).strip()
+            if pid and pid not in seen:
+                unique.append((pid, choice.get("name", "")))
+                seen.add(pid)
+        if not unique:
+            raise ValueError("escolhe pelo menos um produto")
+        first_pid, first_name = unique[0]
+        self.store.set(term, first_pid, first_name, quantity)
+        for pid, name in unique[1:]:
+            self.store.add(term, pid, name, quantity)
+        return self.store.get(term)
+
+    def add_additional_items(self, names: list[str]) -> list[dict]:
+        """Adiciona extras no Cookidoo e invalida a cópia em memória."""
+        added = self.cookidoo.add_additional_items(names)
+        self._cached_list = None
+        return added
 
     def unmap_option(self, term: str, pid: str) -> bool:
         return self.store.remove(term, pid)

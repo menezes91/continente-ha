@@ -104,7 +104,25 @@ class SearchView(HomeAssistantView):
         hass = request.app["hass"]
         c = _coordinator(hass)
         q = request.query.get("q", "")
-        return await _run(hass, lambda: {"results": c.sync.search(q)})
+        try:
+            limit = min(100, max(1, int(request.query.get("limit", "100"))))
+            start = max(0, int(request.query.get("start", "0")))
+        except ValueError:
+            limit, start = 100, 0
+        return await _run(hass, lambda: c.sync.search(q, limit, start))
+
+
+class AdditionalItemsView(HomeAssistantView):
+    url = f"{API_BASE}/sync/additional"
+    name = "api:continente:additional"
+    requires_auth = False
+
+    async def post(self, request: web.Request) -> web.Response:
+        hass = request.app["hass"]
+        c = _coordinator(hass)
+        body = await request.json()
+        return await _run(hass, lambda: {
+            "items": c.sync.add_additional_items(body.get("names") or [])})
 
 
 class MapView(HomeAssistantView):
@@ -125,6 +143,19 @@ class MapView(HomeAssistantView):
         c = _coordinator(hass)
         term = request.query["term"]
         return await _run(hass, lambda: {"forgotten": c.sync.unmap_item(term)})
+
+
+class MapManyView(HomeAssistantView):
+    url = f"{API_BASE}/sync/map/many"
+    name = "api:continente:map:many"
+    requires_auth = False
+
+    async def post(self, request: web.Request) -> web.Response:
+        hass = request.app["hass"]
+        c = _coordinator(hass)
+        body = await request.json()
+        return await _run(hass, lambda: {"options": c.sync.map_items(
+            body["term"], body.get("choices") or [], body.get("quantity", 1))})
 
 
 class MapOptionView(HomeAssistantView):
@@ -240,6 +271,18 @@ class PricesSnapshotView(HomeAssistantView):
         return web.json_response(await c.async_snapshot_prices())
 
 
+class PriceSparklinesView(HomeAssistantView):
+    url = f"{API_BASE}/prices/sparklines"
+    name = "api:continente:prices:sparklines"
+    requires_auth = False
+
+    async def get(self, request: web.Request) -> web.Response:
+        hass = request.app["hass"]
+        c = _coordinator(hass)
+        return await _run(hass, lambda: {
+            "sparklines": c.history.sparklines(request.query.getall("pid", []))})
+
+
 class PriceHistoryView(HomeAssistantView):
     url = f"{API_BASE}/prices/{{pid}}"
     name = "api:continente:prices:one"
@@ -252,10 +295,11 @@ class PriceHistoryView(HomeAssistantView):
 
 
 ALL_VIEWS = [
-    PanelPageView, ListView, CandidatesView, SearchView, MapView,
+    PanelPageView, ListView, CandidatesView, SearchView, AdditionalItemsView,
+    MapView, MapManyView,
     MapOptionView, BestView, QuantityView, IgnoreView, SendView,
     CartView, ProductView, PricesTrackedView, PricesSnapshotView,
-    PriceHistoryView,
+    PriceSparklinesView, PriceHistoryView,
 ]
 
 

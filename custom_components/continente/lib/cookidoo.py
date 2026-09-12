@@ -78,6 +78,18 @@ class CookidooClient:
         """
         self._run(self._mark_owned(ingredient_ids, additional_ids))
 
+    def add_additional_items(self, names: list[str]) -> list[dict]:
+        """Acrescenta itens livres à lista do Cookidoo.
+
+        São os mesmos itens que a app chama "adicionais" — não pertencem a
+        nenhuma receita e, por isso, são a forma certa de acrescentar leite,
+        detergente ou qualquer outra coisa a partir do painel.
+        """
+        clean = [name.strip() for name in names if name and name.strip()]
+        if not clean:
+            return []
+        return self._run(self._add_additional_items(clean))
+
     # -------------------------------------------------------------- interno
 
     async def _shopping_list(self) -> dict:
@@ -139,6 +151,15 @@ class CookidooClient:
                 await c.edit_additional_items_ownership(items)
 
         await self._call(work)
+
+    async def _add_additional_items(self, names: list[str]) -> list[dict]:
+        async def work(c: Cookidoo) -> list[dict]:
+            items = await c.add_additional_items(names)
+            return [{"id": i.id, "name": i.name,
+                     "owned": i.is_owned, "source": "extra"}
+                    for i in items]
+
+        return await self._call(work)
 
     async def _call(self, work):
         """Corre `work` com sessão autenticada, reaproveitando cookies.

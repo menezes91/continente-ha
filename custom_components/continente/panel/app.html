@@ -69,6 +69,8 @@
   .name { font-weight: 550; }
   .amount { color: var(--muted); font-size: 13px; margin-left: 6px; }
   .target { font-size: 13px; color: var(--muted); margin-top: 2px; }
+  button.target { padding: 0; border: 0; border-radius: 0; background: transparent;
+                  font: inherit; text-align: left; }
   .target b { color: var(--ink); font-weight: 550; }
   .target.link { cursor: help; }
   .target.link:hover b { color: var(--accent); }
@@ -78,6 +80,13 @@
     border: 1px solid var(--line); border-radius: 7px;
     background: var(--bg); color: var(--ink);
   }
+  .qty-stepper { display: flex; align-items: center; border: 1px solid var(--line);
+                 border-radius: 8px; overflow: hidden; background: var(--bg); }
+  .qty-stepper button { min-width: 32px; min-height: 32px; padding: 0;
+                        border: 0; border-radius: 0; background: transparent; }
+  .qty-stepper button:hover:not(:disabled) { background: var(--card); }
+  .qty-stepper output { min-width: 34px; padding: 0 7px; text-align: center;
+                        font-variant-numeric: tabular-nums; }
   /* Os controlos da direita (quantidade + botões) andam juntos: no telemóvel
      descem em bloco para baixo do nome, em vez de o espremer. */
   .ctrls { display: flex; align-items: center; gap: 8px; flex: none; }
@@ -113,6 +122,31 @@
     flex: 1; font: inherit; padding: 7px 10px; border-radius: 8px;
     border: 1px solid var(--line); background: var(--card); color: var(--ink);
   }
+  .add-item { display: flex; gap: 8px; margin: 0 0 18px; }
+  .add-item input { flex: 1; min-width: 0; font: inherit; padding: 9px 11px;
+                    border: 1px solid var(--line); border-radius: 8px;
+                    background: var(--card); color: var(--ink); }
+  .choice-actions { display: flex; justify-content: space-between; align-items: center;
+                    gap: 10px; margin-top: 12px; }
+  .choice-actions small { color: var(--muted); }
+  .cand-check { width: 20px; height: 20px; flex: none; accent-color: var(--accent); }
+  .cand-detail { flex: none; padding: 5px 8px; font-size: 12px; }
+  .modal-backdrop { position: fixed; z-index: 200; inset: 0; display: grid;
+                    place-items: center; padding: 20px; background: rgba(0,0,0,.45); }
+  .modal { width: min(520px, 100%); max-height: min(720px, 100%); overflow: auto;
+           background: var(--card); border: 1px solid var(--line); border-radius: 14px;
+           box-shadow: 0 20px 50px rgba(0,0,0,.35); padding: 18px; position: relative; }
+  .modal-close { position: absolute; top: 10px; right: 10px; min-width: 36px; min-height: 36px;
+                 padding: 0; font-size: 20px; }
+  .modal-product { display: grid; grid-template-columns: 150px 1fr; gap: 18px; }
+  .modal-product img, .modal-image-empty { width: 150px; height: 150px; object-fit: contain;
+                       background: #fff; border-radius: 10px; border: 1px solid var(--line); }
+  .modal-image-empty { display: grid; place-items: center; color: var(--muted); font-size: 12px; }
+  .modal h2 { margin: 0; padding-right: 34px; font-size: 18px; line-height: 1.3; }
+  .modal .modal-price { font-size: 24px; font-weight: 650; margin: 10px 0 2px; }
+  .spark { display: block; width: 112px; height: 28px; margin-top: 7px; cursor: pointer; }
+  .spark path { fill: none; stroke: var(--series-1); stroke-width: 2; stroke-linecap: round; }
+  .spark .spark-flat { stroke: var(--muted); stroke-dasharray: 2 3; }
   .muted { color: var(--muted); }
   .empty { text-align: center; padding: 50px 20px; color: var(--muted); }
   .spin { display: inline-block; width: 13px; height: 13px; flex: none;
@@ -353,6 +387,11 @@
     .grow { flex: 1 1 calc(100% - 20px); }
     .ctrls { flex: 1 1 100%; margin-left: 20px; justify-content: flex-end; }
     .qty { width: 64px; }
+    .add-item { flex-wrap: wrap; }
+    .add-item input { flex-basis: 100%; }
+    .add-item button { flex: 1; }
+    .modal-product { grid-template-columns: 1fr; }
+    .modal-product img, .modal-image-empty { margin: 0 auto; }
 
     /* Preços: a barra e as métricas respiram melhor mais compactas. */
     .pv-bar { flex-wrap: wrap; padding: 14px 14px 0; }
@@ -376,7 +415,7 @@
     <input type="checkbox" id="hideOwned" checked> esconder os itens que tens</label>
   <label class="toggle" title="Ao enviar, passa para &quot;Itens que tem&quot; no Cookidoo os que entraram mesmo no carrinho.">
     <input type="checkbox" id="markDone" checked> marcar como tens, ao enviar</label>
-  <button id="reload" title="Vai buscar a lista ao Cookidoo outra vez">Recarregar</button>
+  <button id="reload" title="Atualiza já; a lista também é atualizada automaticamente">Atualizar agora</button>
   <button id="send" class="primary">Enviar para o carrinho</button>
   </div>
 </header>
@@ -384,6 +423,12 @@
 <main>
 <section id="view-lista">
   <div id="msg"></div>
+  <form class="add-item" id="add-item">
+    <input id="add-name" list="known-items" autocomplete="off"
+           placeholder="Adicionar algo à lista do Cookidoo…" aria-label="Novo item Cookidoo">
+    <datalist id="known-items"></datalist>
+    <button class="primary" type="submit">Adicionar</button>
+  </form>
   <div id="list"><div class="empty"><span class="spin"></span> A ler a lista…</div></div>
 </section>
 </main>
@@ -404,6 +449,7 @@
 
 
 <div id="tip"></div>
+<div id="modal-root"></div>
 
 <script>
 const API = '/api/continente';   // as rotas da integração
@@ -415,6 +461,10 @@ let ITEMS = [];            // a lista, mantida em memória
 let CANDS = {};            // termo -> hipóteses
 let PENDING = new Set();   // termos cujas hipóteses estão a ser procuradas
 let OPEN = null;
+let SELECTED = new Map();  // id -> Set dos produtos a guardar de uma vez
+let SPARKS = {};           // pid -> pontos do histórico de preço
+let SEARCHES = {};         // termo -> pesquisa livre e total no Continente
+const AUTO_REFRESH_MS = 5 * 60 * 1000;
 
 const api = async (path, opts = {}) => {
   const r = await fetch(API + path, {
@@ -451,8 +501,12 @@ async function load(refresh = false) {
   try {
     const data = await api('/sync/list' + (refresh ? '?refresh=true' : ''));
     ITEMS = data.items;
+    $('#known-items').innerHTML = [...new Set(ITEMS.map(i => i.name))]
+      .sort((a, b) => a.localeCompare(b, 'pt')).map(name =>
+        `<option value="${esc(name)}"></option>`).join('');
     render();
     prefetch();
+    loadSparks();
   } catch (e) {
     $('#list').innerHTML = '';
     say(`Não consegui ler a lista: ${esc(e.message)}`, 'err');
@@ -554,8 +608,9 @@ function itemHtml(it) {
     const alt = n > 1
       ? ` <span class="pick-basis" title="Escolhido entre ${n} produtos aceites para este item.">${
           esc(it.basis || `mais barato de ${n}`)}</span>` : '';
-    target = `<div class="target link" data-peek="${esc(it.id)}">→ <b>${
-      esc(m.nome_continente || m.pid)}</b> <span class="muted">· ${esc(m.pid)}</span>${alt}${nope}</div>`;
+    target = `<button class="target link" data-product="${esc(m.pid)}"
+      data-product-name="${esc(m.nome_continente || m.pid)}" type="button">→ <b>${
+      esc(m.nome_continente || m.pid)}</b> <span class="muted">· ${esc(m.pid)}</span>${alt}${nope}</button>${sparkHtml(m.pid)}`;
   } else if (it.status === 'ignorado') {
     target = '<div class="target muted">não vai para o carrinho</div>';
   } else {
@@ -563,8 +618,11 @@ function itemHtml(it) {
   }
 
   const qty = it.status === 'mapeado'
-    ? `<input class="qty" type="number" min="0" step="0.1" value="${m.quantidade ?? 1}"
-              data-qty="${esc(it.id)}" title="quantidade a comprar">` : '';
+    ? `<div class="qty-stepper" aria-label="quantidade a comprar">
+         <button data-qty-step="-1" data-qty="${esc(it.id)}" aria-label="diminuir quantidade">−</button>
+         <output>${m.quantidade ?? 1}</output>
+         <button data-qty-step="1" data-qty="${esc(it.id)}" aria-label="aumentar quantidade">+</button>
+       </div>` : '';
 
   const actions = it.status === 'por_decidir'
     ? `<button data-open="${esc(it.id)}">Escolher</button>
@@ -618,16 +676,16 @@ function wire() {
     b.onclick = () => ignore(byId(b.dataset.ignore).name));
   document.querySelectorAll('[data-forget]').forEach(b =>
     b.onclick = () => forget(byId(b.dataset.forget).name));
-  document.querySelectorAll('[data-qty]').forEach(inp =>
-    inp.onchange = () => setQty(byId(inp.dataset.qty).name, parseFloat(inp.value) || 1));
-  // Pré-visualização também no produto já escolhido.
-  document.querySelectorAll('[data-peek]').forEach(el => {
-    const it = byId(el.dataset.peek);
-    if (!it || !it.mapped) return;
-    const c = { pid: it.mapped.pid, name: it.mapped.nome_continente || it.mapped.pid };
-    el.onmouseenter = () => armTip(el, c);
-    el.onmouseleave = hideTip;
-  });
+  document.querySelectorAll('[data-qty-step]').forEach(b =>
+    b.onclick = () => {
+      const it = byId(b.dataset.qty);
+      const current = Number(it.mapped?.quantidade ?? 1);
+      setQty(it.name, Math.max(.1, Math.round((current + Number(b.dataset.qtyStep)) * 10) / 10));
+    });
+  document.querySelectorAll('[data-product]').forEach(b =>
+    b.onclick = () => openProduct({ pid: b.dataset.product, name: b.dataset.productName }));
+  document.querySelectorAll('[data-spark]').forEach(s =>
+    s.onclick = async () => { mostrar('precos'); await pvLoad(); pvSelect(s.dataset.spark); });
 }
 
 /* ---- decisões: mudam o estado em memória, sem reler o Cookidoo ---------- */
@@ -642,6 +700,7 @@ async function ignore(term) {
 }
 
 async function forget(term) {
+  if (!confirm(`Remover o match de “${term}”? Este item volta a ficar por decidir.`)) return;
   try {
     await api('/sync/map?term=' + encodeURIComponent(term), { method: 'DELETE' });
     patch(term, { status: 'por_decidir', mapped: null });
@@ -735,6 +794,7 @@ async function toggle(id) {
   document.querySelectorAll('.panel').forEach(p => p.remove());
   if (open) { OPEN = null; return; }
   OPEN = id;
+  SELECTED.set(id, new Set((it.options || []).map(o => o.pid)));
   card.insertAdjacentHTML('beforeend',
     '<div class="panel"><span class="spin"></span> a procurar…</div>');
   if (!CANDS[term]) {
@@ -757,22 +817,28 @@ function renderPanel(id) {
   const panel = card && card.querySelector('.panel');
   if (!panel) return;
   ensureDetails(it.options || [], CANDS[term] || [], id);
-  panel.innerHTML = candsHtml(CANDS[term] || [], it.options || []) + searchHtml();
-  panel.querySelectorAll('[data-pick]').forEach(b =>
-    b.onclick = () => { hideTip(); pick(term, JSON.parse(b.dataset.pick)); });
-  panel.querySelectorAll('[data-add]').forEach(b =>
-    b.onclick = () => { hideTip(); addOption(id, JSON.parse(b.dataset.add)); });
-  panel.querySelectorAll('[data-drop]').forEach(b =>
-    b.onclick = () => { hideTip(); dropOption(id, JSON.parse(b.dataset.drop).pid); });
-  wireTips(panel);
+  panel.innerHTML = candsHtml(CANDS[term] || [], it.options || [], id) + searchHtml();
+  panel.querySelectorAll('[data-select]').forEach(box => {
+    box.onchange = () => {
+      const selected = SELECTED.get(id) || new Set();
+      box.checked ? selected.add(box.value) : selected.delete(box.value);
+      SELECTED.set(id, selected);
+      renderPanel(id);
+    };
+  });
+  panel.querySelectorAll('[data-open-product]').forEach(b =>
+    b.onclick = e => { e.preventDefault(); e.stopPropagation(); openProduct(JSON.parse(b.dataset.openProduct)); });
+  panel.querySelector('[data-save-selection]').onclick = () => saveSelection(id);
+  panel.querySelector('[data-more]')?.addEventListener('click', () => searchMore(id));
 
-  const input = panel.querySelector('input');
+  const input = panel.querySelector('.searchbar input');
   const go = async () => {
     if (!input.value.trim()) return;
     panel.querySelector('.cands').innerHTML = '<span class="spin"></span>';
     try {
-      const r = await api('/sync/search?q=' + encodeURIComponent(input.value));
+      const r = await api('/sync/search?q=' + encodeURIComponent(input.value) + '&limit=100');
       CANDS[term] = r.results;
+      SEARCHES[term] = { query: input.value.trim(), total: r.total || r.results.length };
     } catch (e) { CANDS[term] = null; }
     renderPanel(id);
   };
@@ -780,7 +846,7 @@ function renderPanel(id) {
   input.onkeydown = e => { if (e.key === 'Enter') go(); };
 }
 
-function candsHtml(list, accepted = []) {
+function legacyCandsHtml(list, accepted = []) {
   const has = pid => accepted.some(o => o.pid === pid);
   const rows = list.map(c => `
     <div class="cand ${has(c.pid) ? 'on' : ''}">
@@ -836,6 +902,91 @@ const searchHtml = () => `<div class="searchbar">
     <input placeholder="procurar outro produto no Continente…">
     <button data-go>Procurar</button>
   </div>`;
+
+/* Seleção em lote: decidir é assinalar todos os produtos aceitáveis e gravar
+   uma vez. Os aceites antigos que não aparecem na pesquisa mantêm-se visíveis. */
+function candsHtml(list, accepted = [], id) {
+  const selected = SELECTED.get(id) || new Set();
+  const search = SEARCHES[byId(id)?.name];
+  const extra = accepted.filter(o => !list.some(c => c.pid === o.pid)).map(o => {
+    const d = DETAILS[o.pid] || {};
+    return { pid: o.pid, name: d.name || o.nome_continente || o.pid,
+      price: d.price, image: d.image, brand: d.brand, saved: true };
+  });
+  const rows = [...list, ...extra].map(c => {
+    const choice = JSON.stringify({ pid: c.pid, name: c.name });
+    return `<label class="cand ${selected.has(c.pid) ? 'on' : ''}">
+      <input class="cand-check" type="checkbox" value="${esc(c.pid)}"
+             data-select data-choice='${esc(choice)}' ${selected.has(c.pid) ? 'checked' : ''}>
+      ${c.image ? `<img src="${esc(c.image)}" alt="" loading="lazy">` : '<img alt="">'}
+      <span class="t">${esc(c.name)}<br><small>${esc(c.pid)}${
+        c.category ? ' · ' + esc(c.category) : ''}${c.price_per_unit ? ' · ' + esc(c.price_per_unit) : ''}</small></span>
+      ${c.origin === 'já compras' ? '<span class="tag">já compras</span>' : ''}
+      <span class="price">${money(c.price)}</span>
+      <button class="cand-detail" type="button" data-open-product='${esc(JSON.stringify(c))}'>ver</button>
+    </label>`;
+  }).join('');
+  const label = selected.size
+    ? `${selected.size} produto${selected.size === 1 ? '' : 's'} selecionado${selected.size === 1 ? '' : 's'}`
+    : 'Escolhe um ou mais produtos.';
+  return `<div class="cands">${rows || '<span class="muted">Nada encontrado. Procura por outro termo:</span>'}</div>
+    <div class="choice-actions"><small>${label}</small>
+      <button class="primary" data-save-selection ${selected.size ? '' : 'disabled'}>Guardar seleção</button></div>${
+      search && list.length < search.total ? `<button data-more>Mostrar mais (${list.length} de ${search.total})</button>` : ''}`;
+}
+
+async function searchMore(id) {
+  const it = byId(id), search = SEARCHES[it.name];
+  if (!search) return;
+  try {
+    const r = await api('/sync/search?q=' + encodeURIComponent(search.query) +
+      '&limit=100&start=' + (CANDS[it.name] || []).length);
+    const known = new Set((CANDS[it.name] || []).map(c => c.pid));
+    CANDS[it.name] = [...(CANDS[it.name] || []), ...r.results.filter(c => !known.has(c.pid))];
+    search.total = r.total || search.total;
+    renderPanel(id);
+  } catch (e) { say(esc(e.message), 'err'); }
+}
+
+async function loadSparks() {
+  const pids = [...new Set(ITEMS.filter(i => i.status === 'mapeado' && i.mapped?.pid)
+    .map(i => i.mapped.pid))];
+  if (!pids.length) return;
+  try {
+    const params = pids.map(pid => 'pid=' + encodeURIComponent(pid)).join('&');
+    const r = await api('/prices/sparklines?' + params);
+    SPARKS = r.sparklines || {};
+    render();
+    if (OPEN && byId(OPEN)) {
+      const card = document.querySelector(`[data-item="${CSS.escape(OPEN)}"]`);
+      card?.insertAdjacentHTML('beforeend', '<div class="panel"></div>');
+      renderPanel(OPEN);
+    }
+  } catch (e) { /* histórico é um complemento; a lista continua útil sem ele */ }
+}
+
+function sparkHtml(pid) {
+  const points = SPARKS[pid] || [];
+  if (!points.length) return '';
+  const vals = points.map(p => p.preco);
+  const lo = Math.min(...vals), hi = Math.max(...vals), range = hi - lo || 1;
+  const coords = vals.map((v, i) => `${i * 112 / Math.max(vals.length - 1, 1)},${26 - (v - lo) / range * 22}`).join(' ');
+  return `<svg class="spark" viewBox="0 0 112 28" data-spark="${esc(pid)}"
+    role="img" aria-label="ver histórico de preço"><path class="${hi === lo ? 'spark-flat' : ''}" points="${coords}" d="M ${coords.replace(/ /g, ' L ')}"/></svg>`;
+}
+
+async function saveSelection(id) {
+  const it = byId(id);
+  const panel = document.querySelector(`[data-item="${CSS.escape(id)}"] .panel`);
+  const choices = [...panel.querySelectorAll('[data-select]:checked')]
+    .map(box => JSON.parse(box.dataset.choice));
+  try {
+    await api('/sync/map/many', { method: 'POST', body: JSON.stringify({
+      term: it.name, choices, quantity: it.mapped?.quantidade || 1 }) });
+    SELECTED.delete(id); OPEN = null;
+    await refreshChoice(it.name);
+  } catch (e) { say(esc(e.message), 'err'); }
+}
 
 /* ---- pré-visualização -------------------------------------------------- */
 
@@ -947,11 +1098,71 @@ function wireTips(panel) {
   });
 }
 
+/* Hover ajuda no desktop; esta ficha é a alternativa explícita para tablet e
+   telemóvel. Não depende de um ponteiro nem de um atraso. */
+async function openProduct(choice) {
+  const root = $('#modal-root');
+  root.innerHTML = `<div class="modal-backdrop" role="presentation"><section class="modal"
+    role="dialog" aria-modal="true" aria-label="Detalhe do produto">
+    <button class="modal-close" aria-label="fechar">×</button>
+    <div class="empty"><span class="spin"></span> a carregar produto…</div></section></div>`;
+  const close = () => { root.innerHTML = ''; };
+  root.querySelector('.modal-close').onclick = close;
+  root.querySelector('.modal-backdrop').onclick = e => { if (e.target === e.currentTarget) close(); };
+  try {
+    if (DETAILS[choice.pid] === undefined) {
+      const p = await api('/product/' + encodeURIComponent(choice.pid));
+      DETAILS[choice.pid] = { ...p, image: Array.isArray(p.image) ? p.image[0] : p.image };
+    }
+    const p = DETAILS[choice.pid] || choice;
+    root.querySelector('.modal').innerHTML = `<button class="modal-close" aria-label="fechar">×</button>
+      <div class="modal-product">
+        ${p.image ? `<img src="${esc(big(p.image))}" alt="">` : '<div class="modal-image-empty">sem foto</div>'}
+        <div><h2>${esc(p.name || choice.name || choice.pid)}</h2>
+          ${p.brand ? `<div class="muted">${esc(p.brand)}</div>` : ''}
+          ${p.category ? `<div class="muted">${esc(p.category)}</div>` : ''}
+          <div class="modal-price">${money(p.price)}</div>
+          ${p.price_per_unit ? `<div>${esc(p.price_per_unit)}</div>` : ''}
+          ${p.primary_unit ? `<div class="pv-tags"><span class="pv-tag">à ${esc(p.primary_unit)}</span>${
+            p.min_quantity > 1 || p.step_quantity > 1 ? `<span class="pv-tag warn">vende-se de ${p.step_quantity || p.min_quantity} em ${p.step_quantity || p.min_quantity}</span>` : ''}</div>` : ''}
+          ${p.out_of_stock ? '<p class="pv-tag off">sem stock</p>' : ''}
+          ${p.url ? `<a class="pv-link" href="${esc(p.url)}" target="_blank" rel="noopener">ver no continente.pt →</a>` : ''}
+        </div></div>`;
+    root.querySelector('.modal-close').onclick = close;
+  } catch (e) {
+    root.querySelector('.modal').innerHTML = `<button class="modal-close" aria-label="fechar">×</button>
+      <div class="empty">${esc(e.message)}</div>`;
+    root.querySelector('.modal-close').onclick = close;
+  }
+}
+
 /* ---- barra de topo ----------------------------------------------------- */
 
 $('#reload').onclick = () => load(true);
 $('#hideOwned').onchange = () => { render(); prefetch(); };
 addEventListener('scroll', hideTip, { passive: true });
+
+$('#add-item').onsubmit = async e => {
+  e.preventDefault();
+  const input = $('#add-name');
+  const name = input.value.trim();
+  if (!name) return;
+  const button = e.currentTarget.querySelector('button');
+  button.disabled = true;
+  try {
+    await api('/sync/additional', { method: 'POST', body: JSON.stringify({ names: [name] }) });
+    input.value = '';
+    await load();
+    say(`<b>${esc(name)}</b> foi adicionado à lista do Cookidoo.`, 'ok');
+  } catch (err) { say(esc(err.message), 'err'); }
+  button.disabled = false;
+};
+
+/* A primeira abertura aproveita a cópia em memória do backend; depois,
+   enquanto o painel está visível, atualiza a origem sem pedir intervenção. */
+setInterval(() => {
+  if (!document.hidden) load(true);
+}, AUTO_REFRESH_MS);
 
 $('#send').onclick = async () => {
   const going = ITEMS.filter(visible).filter(willBuy).length;

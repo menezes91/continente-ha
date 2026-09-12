@@ -94,6 +94,21 @@ class PriceHistory:
             **_summary(points),
         }
 
+    def sparklines(self, pids: list[str]) -> dict[str, list[dict]]:
+        """Pontos mínimos para os gráficos compactos da lista de compras."""
+        wanted = list(dict.fromkeys(str(pid) for pid in pids if str(pid).isdigit()))
+        if not wanted:
+            return {}
+        marks = ",".join("?" for _ in wanted)
+        with closing(self._connect()) as db:
+            rows = db.execute(
+                f"SELECT pid, dia, preco FROM precos WHERE pid IN ({marks}) "
+                "ORDER BY pid, dia", wanted).fetchall()
+        out = {pid: [] for pid in wanted}
+        for row in rows:
+            out[row["pid"]].append(dict(row))
+        return out
+
     def tracked(self) -> list[dict]:
         """Produtos com histórico, e o que aconteceu ao preço de cada um."""
         with closing(self._connect()) as db:
