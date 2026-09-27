@@ -82,12 +82,19 @@ item, e só conta quando carregas em **É isso**. Recusar fica registado e a
 mesma junção não volta a ser proposta. O modelo só junta a itens que já têm
 produto escolhido: é aí que uma junção te poupa trabalho.
 
-**Adicionar por frase.** A caixa de adicionar aceita "leite, natas e o que
-falta para bacalhau à brás". O LLM separa em itens, com os nomes que já usas
-(para caírem no produto que já escolheste), junta os ingredientes da receita e
-deixa desligados os que costumas ter em casa (sal, azeite, alho). Mostra tudo
-antes; nada vai para o Cookidoo sem carregares em **Adicionar**. Um nome só
-("leite") vai direto, sem esperar pelo modelo.
+**Adicionar a conversar.** A caixa de adicionar é uma conversa curta:
+"2 leites, natas e o que falta para bacalhau com natas para 6", e depois
+"tira o vinho", "natas sem lactose, não as outras", "mais 2 leites". Cada
+resposta traz um cartão com o que se vai fazer — pôr, tirar, mudar a
+quantidade —, e nada muda no Cookidoo até carregares em **Confirmar**.
+
+Cada item do cartão vem com o produto (o que já escolheste, ou o mais parecido
+com o que compras) e uma quantidade, e diz de onde ela vem: o que disseste; a
+receita a dividir pela embalagem (500 ml de natas em pacotes de 200 ml são 3 —
+o tamanho tira-se do preço e do preço por litro); a quantidade que acertaste
+para o item; o que costumas levar nas encomendas. O que costuma haver em casa
+(sal, azeite, alho) vem desligado. Sem Ollama, a frase parte-se pelas vírgulas
+e "2 leites" ainda dá 2.
 
 **Sugestões.** Por cima da lista, o que costumas comprar e ainda não vai:
 "leite meio-gordo — costuma vir a cada 2 encomendas; não vem há 2". O ritmo

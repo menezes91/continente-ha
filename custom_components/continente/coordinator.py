@@ -28,6 +28,7 @@ from .const import (
     DOMAIN,
     ORDERS_EVERY_HOURS,
 )
+from .lib.chat import ShoppingChat
 from .lib.chooser import Chooser
 from .lib.client import ContinenteClient, ContinenteError
 from .lib.cookidoo import CookidooError
@@ -60,6 +61,7 @@ class ContinenteCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.history: PriceHistory = None  # type: ignore[assignment]
         self.orders: OrderStore = None  # type: ignore[assignment]
         self.chooser: Chooser = None  # type: ignore[assignment]
+        self.chat: ShoppingChat = None  # type: ignore[assignment]
         # `None` quando não há Ollama configurado.
         self.llm: OllamaClient | None = None
         self._orders_read_at = 0.0
@@ -100,6 +102,7 @@ class ContinenteCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.history = PriceHistory()
         self.chooser = Chooser(self.llm, self.orders, self.sync.store)
         self.sync.chooser = self.chooser
+        self.chat = ShoppingChat(self.sync, self.orders, self.llm)
 
     async def _async_update_data(self) -> dict[str, Any]:
         return await self.hass.async_add_executor_job(self._read)

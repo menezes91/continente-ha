@@ -374,6 +374,35 @@ class SuggestionsView(HomeAssistantView):
                           b.get("produto") or "")
 
 
+class ChatView(HomeAssistantView):
+    """Um turno da conversa de adicionar. Não escreve nada."""
+
+    url = f"{API_BASE}/chat"
+    name = "api:continente:chat"
+    requires_auth = False
+
+    async def post(self, request: web.Request) -> web.Response:
+        hass = request.app["hass"]
+        c = _coordinator(hass)
+        b = await request.json()
+        return await _run(hass, c.chat.turn, b.get("mensagens") or [],
+                          b.get("proposta") or [])
+
+
+class ChatApplyView(HomeAssistantView):
+    """Faz o que ficou ligado no cartão da conversa."""
+
+    url = f"{API_BASE}/chat/aplicar"
+    name = "api:continente:chat:apply"
+    requires_auth = False
+
+    async def post(self, request: web.Request) -> web.Response:
+        hass = request.app["hass"]
+        c = _coordinator(hass)
+        b = await request.json()
+        return await _run(hass, c.chat.apply, b.get("acoes") or [])
+
+
 class ChooseView(HomeAssistantView):
     """O LLM olha para as hipóteses de um item: escolhas, grupos, fora.
 
@@ -460,7 +489,7 @@ ALL_VIEWS = [
     # A rota fixa antes da que apanha qualquer número.
     OrdersView, OrdersSyncView, OrderView,
     ItemsProposeView, ItemsDecisionView, SuggestionsView, ParseRequestView,
-    ChooseView, ProfileView,
+    ChooseView, ProfileView, ChatView, ChatApplyView,
 ]
 
 

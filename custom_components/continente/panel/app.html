@@ -161,6 +161,29 @@
   }
   .add-item { display: flex; gap: 8px; margin: 0 0 18px; }
 
+  /* A conversa de adicionar: mensagens e o cartão do que se vai fazer. */
+  .chat { background: var(--card); border: 1px solid var(--line);
+          border-radius: var(--radius); padding: 12px 14px; margin: -8px 0 18px; }
+  .bubbles { display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; }
+  .bubble { max-width: 85%; padding: 7px 11px; border-radius: 14px; font-size: 14px;
+            white-space: pre-wrap; }
+  .bubble.user { align-self: flex-end; background: var(--accent); color: #fff;
+                 border-bottom-right-radius: 4px; }
+  .bubble.assistant { align-self: flex-start; background: var(--bg);
+                      border: 1px solid var(--line); border-bottom-left-radius: 4px; }
+  .bubble.err { border-color: var(--accent); }
+  .chat-card { display: grid; gap: 6px; }
+  .chat-row { display: flex; align-items: center; gap: 10px; padding: 7px 10px;
+              border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
+  .chat-row:not(.on) { opacity: .55; }
+  .chat-row:not(.on) .t b { text-decoration: line-through; }
+  .chat-row .t { flex: 1; min-width: 0; }
+  .chat-row .t small { color: var(--muted); }
+  .verb { flex: none; width: 20px; text-align: center; font-weight: 700; color: var(--ok); }
+  .verb.v-remover { color: var(--accent); }
+  .chat .acts { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+  .chat .acts small { flex: 1; }
+
   /* Pré-visualização de um pedido em texto livre: toca para tirar ou pôr. */
   .preview { background: var(--card); border: 1px solid var(--line);
              border-radius: var(--radius); padding: 12px 14px; margin: -8px 0 18px; }
@@ -510,7 +533,7 @@
   <div id="msg"></div>
   <form class="add-item" id="add-item">
     <input id="add-name" list="known-items" autocomplete="off"
-           placeholder="Adicionar — ex.: leite, natas e o que falta para bacalhau à brás"
+           placeholder="Pede como falarias — ex.: 2 leites, natas e o que falta para bacalhau à brás para 6"
            aria-label="Adicionar à lista do Cookidoo">
     <datalist id="known-items"></datalist>
     <button class="primary" type="submit">Adicionar</button>
@@ -1452,81 +1475,100 @@ async function openProduct(choice) {
 $('#reload').onclick = () => load(true);
 addEventListener('scroll', hideTip, { passive: true });
 
-/* Um nome vai direto. Uma frase ("leite, natas e o que falta para bacalhau à
-   brás") passa pelo servidor, que a separa em itens; nada entra no Cookidoo
-   antes de confirmares. */
-const isSimple = t => !/,|;|\n|\se\s/i.test(t) && t.trim().split(/\s+/).length <= 3;
-let PREVIEW = null;
+/* ---- adicionar: uma conversa curta ------------------------------------
 
-async function addNames(names) {
-  await api('/sync/additional', { method: 'POST', body: JSON.stringify({ names }) });
-  await load();
-  say(names.length === 1
-    ? `<b>${esc(names[0])}</b> foi para a lista do Cookidoo.`
-    : `${names.length} itens foram para a lista do Cookidoo.`, 'ok');
-}
+   Escreves como falarias; a resposta traz uma frase e um cartão com o que se
+   vai fazer — cada item com produto e quantidade. Respondes para corrigir
+   ("natas sem lactose", "mais 2 leites"); nada muda até Confirmar. */
+let CHAT = null;   // { mensagens: [{role, text}], acoes: [...], busy }
+
+const chatReset = () => { CHAT = null; renderChat(); };
 
 $('#add-item').onsubmit = async e => {
   e.preventDefault();
   const input = $('#add-name');
   const text = input.value.trim();
-  if (!text) return;
-  const button = e.currentTarget.querySelector('button');
-  button.disabled = true;
+  if (!text || (CHAT && CHAT.busy)) return;
+  CHAT = CHAT || { mensagens: [], acoes: [] };
+  CHAT.mensagens.push({ role: 'user', text });
+  CHAT.busy = true;
+  input.value = '';
+  renderChat();
   try {
-    if (isSimple(text)) {
-      await addNames([text]);
-      input.value = '';
-    } else {
-      $('#add-preview').innerHTML = '<div class="preview"><span class="spin"></span> a ler o pedido…</div>';
-      const r = await api('/sync/parse', { method: 'POST', body: JSON.stringify({ text }) });
-      // Em casa e já na lista começam desligados; o resto, ligado.
-      PREVIEW = { ...r, itens: r.itens.map(i => ({ ...i, on: !i.em_casa && !i.na_lista })) };
-      renderPreview();
-    }
+    const r = await api('/chat', { method: 'POST', body: JSON.stringify({
+      mensagens: CHAT.mensagens, proposta: CHAT.acoes }) });
+    CHAT.acoes = r.acoes;
+    CHAT.mensagens.push({ role: 'assistant', text: r.resposta
+      || (r.llm ? 'Feito.' : 'Separei a frase — sem IA, confirma se está bem.') });
   } catch (err) {
-    $('#add-preview').innerHTML = '';
-    say(esc(err.message), 'err');
+    CHAT.mensagens.push({ role: 'assistant', text: 'Não consegui: ' + err.message, erro: true });
   }
-  button.disabled = false;
+  CHAT.busy = false;
+  renderChat();
+  input.focus();
 };
 
-function renderPreview() {
-  if (!PREVIEW) { $('#add-preview').innerHTML = ''; return; }
-  const n = PREVIEW.itens.filter(i => i.on).length;
-  const head = PREVIEW.receita
-    ? `Para <b>${esc(PREVIEW.receita)}</b> — toca para tirar ou pôr`
-    : 'Toca para tirar ou pôr';
-  const legend = PREVIEW.itens.some(i => i.produto)
-    ? ' · <span class="ready" style="display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--ok)"></span> já tem produto' : '';
-  const chip = (i, k) => {
-    const note = i.na_lista ? 'já na lista' : i.em_casa ? 'em casa?' : '';
-    return `<button type="button" class="chip ${i.on ? 'on' : ''}" data-chip="${k}"
-      title="${esc(i.produto ? '→ ' + i.produto : 'ainda sem produto: fica por decidir')}">
-      ${i.produto ? '<span class="ready"></span>' : ''}<span class="n">${esc(i.nome)}</span>${
-      note ? ` <small>${note}</small>` : ''}</button>`;
-  };
-  $('#add-preview').innerHTML = `<div class="preview">
-    <div class="head">${head}${legend}</div>
-    <div class="chips">${PREVIEW.itens.map(chip).join('')}</div>
-    <div class="acts"><button type="button" id="pv-cancel">Cancelar</button>
-      <button type="button" class="primary" id="pv-add" ${n ? '' : 'disabled'}>Adicionar ${n} à lista</button></div>
+function chatRowHtml(a) {
+  const verb = { adicionar: '+', remover: '−', quantidade: '×' }[a.tipo] || '+';
+  const notes = [];
+  if (a.tipo === 'remover') notes.push('sai da lista');
+  else if (a.produto) notes.push('→ ' + esc(a.produto));
+  else notes.push('<span class="muted">sem produto — escolhes na lista</span>');
+  if (a.razao_qtd) notes.push(esc(a.razao_qtd));
+  if (a.na_lista && a.tipo === 'adicionar') notes.push('já na lista');
+  if (a.em_casa) notes.push('em casa?');
+  const qty = a.tipo === 'remover' ? '' : `<div class="qty-stepper">
+      <button type="button" data-chat-qty="-1" data-id="${a.id}" aria-label="menos">−</button>
+      <output>${a.quantidade ?? 1}</output>
+      <button type="button" data-chat-qty="1" data-id="${a.id}" aria-label="mais">+</button></div>`;
+  return `<label class="chat-row ${a.on ? 'on' : ''}">
+    <input type="checkbox" class="cand-check" data-chat-on="${a.id}" ${a.on ? 'checked' : ''}>
+    <span class="verb v-${esc(a.tipo)}">${verb}</span>
+    <span class="t"><b>${esc(a.item)}</b>${a.precisa ? ` <span class="muted">(${esc(a.precisa)})</span>` : ''}
+      <br><small>${notes.join(' · ')}</small></span>
+    ${qty}
+  </label>`;
+}
+
+function renderChat() {
+  const box = $('#add-preview');
+  if (!CHAT) { box.innerHTML = ''; return; }
+  const msgs = CHAT.mensagens.map(m =>
+    `<div class="bubble ${m.role}${m.erro ? ' err' : ''}">${esc(m.text)}</div>`).join('');
+  const n = CHAT.acoes.filter(a => a.on).length;
+  const card = CHAT.acoes.length ? `<div class="chat-card">${CHAT.acoes.map(chatRowHtml).join('')}</div>` : '';
+  box.innerHTML = `<div class="chat">
+    <div class="bubbles">${msgs}${CHAT.busy ? '<div class="bubble assistant"><span class="spin"></span></div>' : ''}</div>
+    ${card}
+    <div class="acts"><small class="muted">Responde em cima para corrigir.</small>
+      <button type="button" id="chat-cancel">Cancelar</button>
+      <button type="button" class="primary" id="chat-ok" ${n && !CHAT.busy ? '' : 'disabled'}>Confirmar ${n}</button></div>
   </div>`;
-  document.querySelectorAll('[data-chip]').forEach(b => b.onclick = () => {
-    const it = PREVIEW.itens[Number(b.dataset.chip)];
-    it.on = !it.on;
-    renderPreview();
+  box.querySelectorAll('[data-chat-on]').forEach(b => b.onchange = () => {
+    CHAT.acoes[Number(b.dataset.chatOn)].on = b.checked;
+    renderChat();
   });
-  $('#pv-cancel').onclick = () => { PREVIEW = null; renderPreview(); };
-  $('#pv-add').onclick = async () => {
-    const names = PREVIEW.itens.filter(i => i.on).map(i => i.nome);
-    $('#pv-add').disabled = true;
+  box.querySelectorAll('[data-chat-qty]').forEach(b => b.onclick = e => {
+    e.preventDefault();
+    const a = CHAT.acoes[Number(b.dataset.id)];
+    const next = Math.round(((a.quantidade ?? 1) + Number(b.dataset.chatQty)) * 10) / 10;
+    if (next < 1) { a.on = false; }
+    else { a.quantidade = next; a.dito = next; a.razao_qtd = 'escolheste'; a.on = true; }
+    renderChat();
+  });
+  $('#chat-cancel').onclick = chatReset;
+  $('#chat-ok').onclick = async () => {
+    $('#chat-ok').disabled = true;
     try {
-      await addNames(names);
-      PREVIEW = null;
-      $('#add-name').value = '';
-      renderPreview();
-    } catch (err) { say(esc(err.message), 'err'); $('#pv-add').disabled = false; }
+      const r = await api('/chat/aplicar', { method: 'POST', body: JSON.stringify({ acoes: CHAT.acoes }) });
+      chatReset();
+      await load();
+      const parts = [];
+      if (r.adicionados) parts.push(`${r.adicionados} ${r.adicionados === 1 ? 'item foi' : 'itens foram'} para a lista`);
+      if (r.removidos) parts.push(`${r.removidos} ${r.removidos === 1 ? 'saiu' : 'saíram'}`);
+      if (r.quantidades) parts.push(`${r.quantidades} ${r.quantidades === 1 ? 'quantidade mudou' : 'quantidades mudaram'}`);
+      say((parts.join(', ') || 'Nada a fazer') + '.', 'ok');
+    } catch (err) { say(esc(err.message), 'err'); renderChat(); }
   };
 }
 
