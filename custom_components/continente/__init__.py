@@ -21,6 +21,7 @@ from .const import (
     SERVICE_REMOVE_PRODUCT,
     SERVICE_SEND_LIST,
     SERVICE_SNAPSHOT_PRICES,
+    SERVICE_SYNC_ORDERS,
 )
 from .coordinator import ContinenteCoordinator
 from .views import register_views
@@ -60,7 +61,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             frontend.async_remove_panel(hass, PANEL_URL_PATH)
             for service in (SERVICE_SEND_LIST, SERVICE_ADD_PRODUCT,
                             SERVICE_REMOVE_PRODUCT, SERVICE_SNAPSHOT_PRICES,
-                            SERVICE_EMPTY_CART):
+                            SERVICE_EMPTY_CART, SERVICE_SYNC_ORDERS):
                 hass.services.async_remove(DOMAIN, service)
     return unloaded
 
@@ -118,6 +119,11 @@ def _async_register_services(hass: HomeAssistant) -> None:
     async def empty_cart(call: ServiceCall) -> None:
         await first_coordinator().async_empty_cart()
 
+    async def sync_orders(call: ServiceCall) -> None:
+        result = await first_coordinator().async_sync_orders(
+            full=call.data.get("todas", False))
+        _LOGGER.info("encomendas lidas: %s", ", ".join(result["lidas"]) or "nenhuma")
+
     hass.services.async_register(
         DOMAIN, SERVICE_SEND_LIST, send_list,
         schema=vol.Schema({vol.Optional("marcar_no_cookidoo", default=True): cv.boolean}),
@@ -135,3 +141,7 @@ def _async_register_services(hass: HomeAssistant) -> None:
     )
     hass.services.async_register(DOMAIN, SERVICE_SNAPSHOT_PRICES, snapshot_prices)
     hass.services.async_register(DOMAIN, SERVICE_EMPTY_CART, empty_cart)
+    hass.services.async_register(
+        DOMAIN, SERVICE_SYNC_ORDERS, sync_orders,
+        schema=vol.Schema({vol.Optional("todas", default=False): cv.boolean}),
+    )

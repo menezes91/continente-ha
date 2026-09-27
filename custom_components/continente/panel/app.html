@@ -111,6 +111,43 @@
               border-radius: 7px; line-height: 1; }
   .cand.on .cand-add { color: var(--ok); border-color: var(--ok); }
   .hint-multi { margin-top: 8px; font-size: 12px; color: var(--ok); }
+  /* Proposta do LLM: fica à espera de um sim ou de um não. */
+  .proposta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px;
+              margin-top: 6px; padding: 7px 10px; border-radius: 8px;
+              background: var(--warn-bg); color: var(--ink); font-size: 13px; }
+  .proposta .txt { flex: 1 1 220px; min-width: 0; }
+  .proposta .txt b { font-weight: 600; }
+  .proposta .why { display: block; color: var(--muted); font-size: 12px; margin-top: 1px; }
+  .proposta button { padding: 4px 11px; font-size: 13px; }
+  .proposta .acts { display: flex; gap: 6px; flex: none; }
+  .alias { color: var(--muted); font-size: 12px; margin-left: 6px; }
+  /* Uma lista, não um monte de cartões: o grupo é o cartão, os itens são linhas. */
+  .items { background: var(--card); border: 1px solid var(--line);
+           border-radius: var(--radius); box-shadow: var(--shadow); overflow: hidden; }
+  .items .item { margin: 0; border: 0; border-bottom: 1px solid var(--line);
+                 border-radius: 0; box-shadow: none; }
+  .items .item:last-child { border-bottom: 0; }
+  .items .item:hover { border-color: var(--line); background: var(--bg); }
+  .items .row { padding: 9px 14px; }
+  .items .proposta { margin-top: 5px; padding: 5px 8px; }
+  button.linkish { border: 0; background: none; padding: 10px 0; color: var(--muted);
+                   font-size: 13px; text-decoration: underline; }
+
+  /* --- sugestões ---------------------------------------------------- */
+  .sug { background: var(--card); border: 1px solid var(--line);
+         border-radius: var(--radius); box-shadow: var(--shadow); margin: 26px 0 0; }
+  .sug > summary { cursor: pointer; padding: 12px 14px; font-weight: 600;
+                   list-style: none; display: flex; align-items: center; gap: 8px; }
+  .sug > summary::-webkit-details-marker { display: none; }
+  .sug > summary::before { content: "▸"; color: var(--muted); transition: transform .15s; }
+  .sug[open] > summary::before { transform: rotate(90deg); }
+  .sug > summary .muted { font-weight: 400; font-size: 13px; }
+  .sug-row { display: flex; align-items: center; gap: 12px; padding: 10px 14px;
+             border-top: 1px solid var(--line); }
+  .sug-row .grow small { display: block; color: var(--muted); font-size: 12px; }
+  .sug-row .promo { font-size: 11px; padding: 1px 7px; border-radius: 20px;
+                    background: var(--ok-bg); color: var(--ok); margin-left: 6px; }
+  .sug-row button { flex: none; }
   .pick-basis { font-size: 11px; padding: 1px 7px; border-radius: 20px;
                 background: var(--ok-bg); color: var(--ok); margin-left: 4px;
                 cursor: help; }
@@ -123,12 +160,28 @@
     border: 1px solid var(--line); background: var(--card); color: var(--ink);
   }
   .add-item { display: flex; gap: 8px; margin: 0 0 18px; }
+
+  /* Pré-visualização de um pedido em texto livre: toca para tirar ou pôr. */
+  .preview { background: var(--card); border: 1px solid var(--line);
+             border-radius: var(--radius); padding: 12px 14px; margin: -8px 0 18px; }
+  .preview .head { font-size: 13px; color: var(--muted); margin-bottom: 10px; }
+  .preview .head b { color: var(--ink); }
+  .chips { display: flex; flex-wrap: wrap; gap: 7px; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 11px;
+          border-radius: 20px; border: 1px solid var(--line); background: var(--bg);
+          color: var(--muted); font-size: 14px; }
+  .chip.on { border-color: var(--accent); background: var(--card); color: var(--ink); }
+  .chip:not(.on) .n { text-decoration: line-through; }
+  .chip .ready { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); flex: none; }
+  .chip small { font-size: 11px; color: var(--muted); }
+  .preview .acts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
   .add-item input { flex: 1; min-width: 0; font: inherit; padding: 9px 11px;
                     border: 1px solid var(--line); border-radius: 8px;
                     background: var(--card); color: var(--ink); }
   .choice-actions { display: flex; justify-content: space-between; align-items: center;
                     gap: 10px; margin-top: 12px; }
   .choice-actions small { color: var(--muted); }
+  .choice-actions .acts { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
   .cand-check { width: 20px; height: 20px; flex: none; accent-color: var(--accent); }
   .cand-detail { flex: none; padding: 5px 8px; font-size: 12px; }
   .modal-backdrop { position: fixed; z-index: 200; inset: 0; display: grid;
@@ -205,7 +258,8 @@
     color: var(--ink); font-weight: 600; background: var(--bg);
     box-shadow: inset 0 -2px 0 var(--accent);
   }
-  .only-lista, .only-precos { display: flex; align-items: center; gap: 16px; }
+  .only-lista, .only-precos { display: flex; align-items: center; gap: 10px; }
+  button.icon { min-width: 38px; padding: 7px 10px; font-size: 16px; line-height: 1; }
   /* `hidden` não vence um `display` explícito — é preciso dizê-lo. */
   .only-lista[hidden], .only-precos[hidden], [hidden] { display: none !important; }
   .pv-bar { display: flex; align-items: center; gap: 14px; padding: 16px 20px 0;
@@ -299,31 +353,31 @@
   #view-precos main { max-width: 1180px; margin: 0 auto; padding: 20px;
          display: grid; grid-template-columns: 330px 1fr; gap: 18px; align-items: start; }
   
-  #view-precos .card { background: var(--card); border: 1px solid var(--line);
+  :is(#view-precos, #view-encomendas) .card { background: var(--card); border: 1px solid var(--line);
           border-radius: var(--radius); box-shadow: var(--shadow); }
-  #view-precos .side { padding: 12px; max-height: 78vh; overflow: auto; }
-  #view-precos .side input { width: 100%; font: inherit; padding: 8px 10px; margin-bottom: 10px;
+  :is(#view-precos, #view-encomendas) .side { padding: 12px; max-height: 78vh; overflow: auto; }
+  :is(#view-precos, #view-encomendas) .side input { width: 100%; font: inherit; padding: 8px 10px; margin-bottom: 10px;
                 border: 1px solid var(--line); border-radius: 8px;
                 background: var(--bg); color: var(--ink); }
-  #view-precos .prod { display: flex; align-items: center; gap: 10px; padding: 9px 10px;
+  :is(#view-precos, #view-encomendas) .prod { display: flex; align-items: center; gap: 10px; padding: 9px 10px;
           border-radius: 8px; cursor: pointer; width: 100%; text-align: left;
           border: 1px solid transparent; background: none; color: var(--ink); }
-  #view-precos .prod:hover { background: var(--bg); }
-  #view-precos .prod[aria-current="true"] { border-color: var(--series-1); background: var(--bg); }
-  #view-precos .prod .n { flex: 1; min-width: 0; font-size: 14px; }
-  #view-precos .prod .n small { color: var(--muted); display: block; }
-  #view-precos .pill { font-size: 11px; padding: 2px 7px; border-radius: 20px; white-space: nowrap;
+  :is(#view-precos, #view-encomendas) .prod:hover { background: var(--bg); }
+  :is(#view-precos, #view-encomendas) .prod[aria-current="true"] { border-color: var(--series-1); background: var(--bg); }
+  :is(#view-precos, #view-encomendas) .prod .n { flex: 1; min-width: 0; font-size: 14px; }
+  :is(#view-precos, #view-encomendas) .prod .n small { color: var(--muted); display: block; }
+  :is(#view-precos, #view-encomendas) .pill { font-size: 11px; padding: 2px 7px; border-radius: 20px; white-space: nowrap;
           background: var(--ok-bg); color: var(--ok); }
-  #view-precos .pill.up { background: transparent; color: var(--up); border: 1px solid var(--up); }
-  #view-precos .pill.flat { background: var(--bg); color: var(--muted); border: 1px solid var(--line); }
-  #view-precos .detail { padding: 18px 20px 20px; }
-  #view-precos .figure-title { font-size: 16px; font-weight: 650; margin: 0; }
-  #view-precos .figure-sub { color: var(--muted); font-size: 13px; margin: 2px 0 16px; }
-  #view-precos .kpis { display: flex; gap: 26px; flex-wrap: wrap; margin-bottom: 6px; }
-  #view-precos .kpi .label { font-size: 12px; color: var(--muted); }
-  #view-precos .kpi .value { font-size: 26px; font-weight: 650; font-variant-numeric: tabular-nums;
+  :is(#view-precos, #view-encomendas) .pill.up { background: transparent; color: var(--up); border: 1px solid var(--up); }
+  :is(#view-precos, #view-encomendas) .pill.flat { background: var(--bg); color: var(--muted); border: 1px solid var(--line); }
+  :is(#view-precos, #view-encomendas) .detail { padding: 18px 20px 20px; }
+  :is(#view-precos, #view-encomendas) .figure-title { font-size: 16px; font-weight: 650; margin: 0; }
+  :is(#view-precos, #view-encomendas) .figure-sub { color: var(--muted); font-size: 13px; margin: 2px 0 16px; }
+  :is(#view-precos, #view-encomendas) .kpis { display: flex; gap: 26px; flex-wrap: wrap; margin-bottom: 6px; }
+  :is(#view-precos, #view-encomendas) .kpi .label { font-size: 12px; color: var(--muted); }
+  :is(#view-precos, #view-encomendas) .kpi .value { font-size: 26px; font-weight: 650; font-variant-numeric: tabular-nums;
                 line-height: 1.2; }
-  #view-precos .kpi .value.small { font-size: 17px; font-weight: 600; }
+  :is(#view-precos, #view-encomendas) .kpi .value.small { font-size: 17px; font-weight: 600; }
   #view-precos .legend { display: flex; gap: 16px; font-size: 12px; color: var(--muted);
             margin: 14px 0 2px; }
   #view-precos .legend i { display: inline-block; width: 16px; height: 0; vertical-align: middle;
@@ -355,9 +409,40 @@
   #view-precos th { color: var(--muted); font-weight: 550; }
   #view-precos details { margin-top: 14px; }
   #view-precos summary { cursor: pointer; color: var(--muted); font-size: 13px; }
-  #view-precos .empty { text-align: center; padding: 60px 20px; color: var(--muted); }
+  :is(#view-precos, #view-encomendas) .empty { text-align: center; padding: 60px 20px; color: var(--muted); }
   #view-precos .msg { padding: 10px 12px; border-radius: 8px; border: 1px solid var(--line);
          background: var(--card); margin-bottom: 14px; font-size: 14px; }
+
+  /* --- encomendas --------------------------------------------------- */
+  #view-encomendas .ord-estado { font-size: 11px; padding: 2px 7px; border-radius: 20px;
+                   white-space: nowrap; background: var(--bg); color: var(--muted);
+                   border: 1px solid var(--line); font-weight: 400; vertical-align: middle; }
+  #view-encomendas .ord-estado.aberta { background: var(--warn-bg); color: var(--warn);
+                   border-color: transparent; }
+  #view-encomendas .ord-cat { margin: 18px 0 2px; font-size: 12px; letter-spacing: .06em;
+                   text-transform: uppercase; color: var(--muted); font-weight: 600; }
+  #view-encomendas .ord-linha { display: flex; align-items: center; gap: 12px;
+                   padding: 9px 0; border-bottom: 1px solid var(--line); }
+  #view-encomendas .ord-linha .n { flex: 1; min-width: 0; }
+  #view-encomendas .ord-linha .n button { padding: 0; border: 0; background: none;
+                   color: var(--ink); text-align: left; font: inherit; font-weight: 550;
+                   cursor: pointer; }
+  #view-encomendas .ord-linha .n button:hover { color: var(--accent); }
+  #view-encomendas .ord-linha small { display: block; color: var(--muted); font-size: 12px; }
+  #view-encomendas .ord-qtd { color: var(--muted); font-size: 13px; white-space: nowrap;
+                   font-variant-numeric: tabular-nums; }
+  #view-encomendas .ord-valor { text-align: right; min-width: 72px;
+                   font-variant-numeric: tabular-nums; }
+  #view-encomendas .ord-valor .desc { display: block; font-size: 12px; color: var(--ok); }
+  #view-encomendas .ord-vezes { font-size: 11px; padding: 1px 7px; border-radius: 20px;
+                   background: var(--ok-bg); color: var(--ok); white-space: nowrap;
+                   margin-left: 6px; }
+  #view-encomendas .ord-vezes.nova { background: var(--bg); color: var(--muted);
+                   border: 1px solid var(--line); }
+  #view-encomendas dl.ord-info { display: grid; grid-template-columns: auto 1fr;
+                   gap: 4px 14px; margin: 14px 0 0; font-size: 13px; }
+  #view-encomendas dl.ord-info dt { color: var(--muted); }
+  #view-encomendas dl.ord-info dd { margin: 0; }
 
   /* --- telemóvel ---------------------------------------------------------
      No painel lateral do Home Assistant, num telemóvel, tudo isto vive numa
@@ -369,23 +454,18 @@
     .spacer { display: none; }
     /* Título e separadores partilham a primeira linha; o resto desce. */
     .tabs { margin-left: auto; }
-    .counts { width: 100%; gap: 18px; font-size: 14px; }
-    /* Cada toggle ocupa a sua linha — assim a etiqueta tem espaço e não parte
-       o texto ao lado do quadradinho. Os botões partilham a última linha. */
-    .only-lista { flex-wrap: wrap; gap: 10px 12px; width: 100%; }
-    .toggle { flex: 1 1 100%; }
-    #reload { flex: 1 1 auto; }
-    #send { flex: 3 1 auto; }
+    /* Os botões descem para uma linha só deles, o de enviar a ocupar o resto. */
+    .only-lista { gap: 10px; width: 100%; }
+    #send { flex: 1; }
     header button { padding: 9px 14px; }
     .tab { padding: 8px 14px; }
     main { padding: 14px; }
 
     /* A linha do artigo passa a duas: nome em cima, controlos em baixo,
        alinhados à direita e recuados para ficarem debaixo do nome. */
-    .row { flex-wrap: wrap; row-gap: 10px; align-items: flex-start; }
-    .dot { margin-top: 7px; }
-    .grow { flex: 1 1 calc(100% - 20px); }
-    .ctrls { flex: 1 1 100%; margin-left: 20px; justify-content: flex-end; }
+    .row { flex-wrap: wrap; row-gap: 8px; }
+    .grow { flex: 1 1 160px; }
+    .ctrls { margin-left: auto; }
     .qty { width: 64px; }
     .add-item { flex-wrap: wrap; }
     .add-item input { flex-basis: 100%; }
@@ -396,8 +476,8 @@
     /* Preços: a barra e as métricas respiram melhor mais compactas. */
     .pv-bar { flex-wrap: wrap; padding: 14px 14px 0; }
     .pv-grid { padding: 14px; gap: 14px; }
-    #view-precos .kpis { gap: 16px 22px; }
-    #view-precos .side { max-height: none; }
+    :is(#view-precos, #view-encomendas) .kpis { gap: 16px 22px; }
+    :is(#view-precos, #view-encomendas) .side { max-height: none; }
   }
 </style>
 </head>
@@ -407,15 +487,11 @@
   <div class="tabs" role="tablist">
     <button class="tab" id="tab-lista" role="tab" aria-selected="true">Lista</button>
     <button class="tab" id="tab-precos" role="tab" aria-selected="false">Preços</button>
+    <button class="tab" id="tab-encomendas" role="tab" aria-selected="false">Encomendas</button>
   </div>
-  <div class="counts only-lista" id="counts"></div>
   <div class="spacer"></div>
   <div class="only-lista">
-  <label class="toggle" title="Esconde os que estão em &quot;Itens que tem&quot; no Cookidoo. Os que já mapeaste ficam sempre à vista.">
-    <input type="checkbox" id="hideOwned" checked> esconder os itens que tens</label>
-  <label class="toggle" title="Ao enviar, passa para &quot;Itens que tem&quot; no Cookidoo os que entraram mesmo no carrinho.">
-    <input type="checkbox" id="markDone" checked> marcar como tens, ao enviar</label>
-  <button id="reload" title="Atualiza já; a lista também é atualizada automaticamente">Atualizar agora</button>
+  <button id="reload" class="icon" title="Reler a lista do Cookidoo (também acontece sozinho)" aria-label="Reler a lista">↻</button>
   <button id="send" class="primary">Enviar para o carrinho</button>
   </div>
 </header>
@@ -425,11 +501,17 @@
   <div id="msg"></div>
   <form class="add-item" id="add-item">
     <input id="add-name" list="known-items" autocomplete="off"
-           placeholder="Adicionar algo à lista do Cookidoo…" aria-label="Novo item Cookidoo">
+           placeholder="Adicionar — ex.: leite, natas e o que falta para bacalhau à brás"
+           aria-label="Adicionar à lista do Cookidoo">
     <datalist id="known-items"></datalist>
     <button class="primary" type="submit">Adicionar</button>
   </form>
+  <div id="add-preview"></div>
   <div id="list"><div class="empty"><span class="spin"></span> A ler a lista…</div></div>
+  <details class="sug" id="sug" hidden>
+    <summary>Costumas comprar <span class="muted" id="sug-sub"></span></summary>
+    <div id="sug-list"></div>
+  </details>
 </section>
 </main>
 
@@ -447,6 +529,16 @@
 </div>
 </section>
 
+
+<section id="view-encomendas" hidden>
+  <div class="pv-bar"><span id="ov-stats" class="pv-stats"></span><button id="ov-sync">Atualizar encomendas</button></div>
+  <div class="pv-grid">
+  <aside class="card side" id="ov-list"><div class="empty">a carregar…</div></aside>
+  <section class="card detail" id="ov-detail">
+    <div class="empty">Escolhe uma encomenda à esquerda.</div>
+  </section>
+  </div>
+</section>
 
 <div id="tip"></div>
 <div id="modal-root"></div>
@@ -492,7 +584,10 @@ const norm = s => (s || '').trim().toLowerCase().normalize('NFKD')
 /* Um item pronto e marcado no Cookidoo continua à vista, mas não se compra. */
 const willBuy = it => it.status === 'mapeado' && !it.owned;
 /* O filtro nunca esconde o que já mapeaste. */
-const visible = it => !($('#hideOwned').checked && it.owned && it.status !== 'mapeado');
+/* O que já marcaste no Cookidoo ("Itens que tem") não é para comprar — não
+   aparece. Os ignorados ficam atrás de um clique no fim. */
+let SHOW_IGNORED = false;
+const visible = it => !it.owned && (SHOW_IGNORED || it.status !== 'ignorado');
 
 async function load(refresh = false) {
   say('');
@@ -507,6 +602,8 @@ async function load(refresh = false) {
     render();
     prefetch();
     loadSparks();
+    propose();
+    loadSuggestions();
   } catch (e) {
     $('#list').innerHTML = '';
     say(`Não consegui ler a lista: ${esc(e.message)}`, 'err');
@@ -557,45 +654,40 @@ function hintHtml(term) {
 function render() {
   const shown = ITEMS.filter(visible);
   const ready = shown.filter(willBuy).length;
-  const undecided = shown.filter(i => i.status === 'por_decidir').length;
-  const owned = ITEMS.filter(i => i.owned).length;
+  const ignored = ITEMS.filter(i => !i.owned && i.status === 'ignorado').length;
 
-  $('#counts').innerHTML = `
-    <span><b>${ready}</b> a comprar</span>
-    <span><b>${undecided}</b> por decidir</span>
-    <span><b>${owned}</b> já tens</span>`;
   $('#send').disabled = !ready;
-  $('#send').textContent = `Enviar ${ready} para o carrinho`;
+  $('#send').textContent = ready ? `Enviar ${ready} para o carrinho` : 'Nada para enviar';
 
-  if (!shown.length) {
-    $('#list').innerHTML = `<div class="empty">${ITEMS.length
-      ? 'Já tens tudo o que resta.'
-      : 'A lista do Cookidoo está vazia.'}</div>`;
-    return;
-  }
-
-  /* Um item pronto mas já marcado no Cookidoo não vai para o carrinho — pô-lo
-     ao lado dos que vão só faz parecer que se compram oito quando são três. */
-  const bucket = it =>
-    it.status === 'por_decidir' ? (it.owned ? 'decidir_marcado' : 'decidir')
-    : it.status === 'mapeado' ? (it.owned ? 'pronto_marcado' : 'pronto')
-    : 'ignorado';
-
+  // Duas perguntas só: o que vai, e o que falta decidir. O que vai vem
+  // primeiro — é curto, e é o que confirmas antes de enviar.
   const GROUPS = [
-    ['decidir', 'Por decidir'],
-    ['pronto', `Vão para o carrinho — ${ready}`],
-    ['decidir_marcado', 'Por decidir · já os tens'],
-    ['pronto_marcado', 'Prontos · já os tens, não vão'],
+    ['mapeado', 'Vão para o carrinho'],
+    ['por_decidir', 'Por decidir'],
     ['ignorado', 'Ignorados'],
   ];
 
   let html = '';
-  for (const [key, title] of GROUPS) {
-    const rows = shown.filter(it => bucket(it) === key);
+  for (const [status, title] of GROUPS) {
+    // As que têm proposta resolvem-se com um clique: vêm primeiro.
+    const rows = shown.filter(it => it.status === status)
+      .sort((a, b) => !!b.proposta - !!a.proposta);
     if (!rows.length) continue;
-    html += `<div class="group">${title}</div>` + rows.map(itemHtml).join('');
+    html += `<div class="group">${title} · ${rows.length}</div>
+      <div class="items">${rows.map(itemHtml).join('')}</div>`;
+  }
+  if (!html) {
+    html = `<div class="empty">${ITEMS.length
+      ? 'Não há nada por comprar na lista do Cookidoo.'
+      : 'A lista do Cookidoo está vazia.'}</div>`;
+  }
+  if (ignored) {
+    html += `<button class="linkish" id="toggle-ignored">${SHOW_IGNORED
+      ? 'esconder os ignorados' : `ver ${ignored} ${ignored === 1 ? 'ignorado' : 'ignorados'}`}</button>`;
   }
   $('#list').innerHTML = html;
+  const t = $('#toggle-ignored');
+  if (t) t.onclick = () => { SHOW_IGNORED = !SHOW_IGNORED; render(); };
   wire();
 }
 
@@ -603,18 +695,16 @@ function itemHtml(it) {
   const m = it.mapped;
   let target;
   if (it.status === 'mapeado') {
-    const nope = it.owned ? ' <span class="muted">· não vai (já tens)</span>' : '';
     const n = (it.options || []).length;
     const alt = n > 1
-      ? ` <span class="pick-basis" title="Escolhido entre ${n} produtos aceites para este item.">${
-          esc(it.basis || `mais barato de ${n}`)}</span>` : '';
+      ? ` <span class="pick-basis" title="${esc(it.basis || '')}">mais barato de ${n}</span>` : '';
     target = `<button class="target link" data-product="${esc(m.pid)}"
       data-product-name="${esc(m.nome_continente || m.pid)}" type="button">→ <b>${
-      esc(m.nome_continente || m.pid)}</b> <span class="muted">· ${esc(m.pid)}</span>${alt}${nope}</button>${sparkHtml(m.pid)}`;
-  } else if (it.status === 'ignorado') {
-    target = '<div class="target muted">não vai para o carrinho</div>';
+      esc(m.nome_continente || m.pid)}</b>${alt}</button>`;
+  } else if (it.proposta) {
+    target = propostaHtml(it);
   } else {
-    target = `<div class="target" data-hint="${esc(it.name)}">${hintHtml(it.name)}</div>`;
+    target = '';
   }
 
   const qty = it.status === 'mapeado'
@@ -624,19 +714,24 @@ function itemHtml(it) {
          <button data-qty-step="1" data-qty="${esc(it.id)}" aria-label="aumentar quantidade">+</button>
        </div>` : '';
 
-  const actions = it.status === 'por_decidir'
-    ? `<button data-open="${esc(it.id)}">Escolher</button>
-       <button data-ignore="${esc(it.id)}" title="nunca comprar isto">Ignorar</button>`
-    : `<button data-open="${esc(it.id)}">Trocar</button>
-       <button data-forget="${esc(it.id)}" title="esquecer a decisão">✕</button>`;
+  // Um botão por linha. Ignorar e esquecer estão dentro do painel de escolha.
+  const actions = `<button data-open="${esc(it.id)}">${
+    it.status === 'por_decidir' ? 'Escolher' : 'Trocar'}</button>`;
 
-  return `<div class="item ${it.owned ? 'owned' : ''}" data-item="${esc(it.id)}">
+  // De onde vem fica na dica do nome: útil às vezes, ruído sempre à vista.
+  const from = [
+    (it.recipes || []).length ? 'Receitas: ' + it.recipes.join(', ') : '',
+    (it.aliases || []).length ? 'Também escrito: ' + it.aliases.join(', ') : '',
+  ].filter(Boolean).join('\n');
+  // Uma quantidade ajuda a decidir; cinco ("60 g · 500 g · 900 g…") não.
+  const amount = (it.amounts || []).length === 1 ? it.amounts[0] : '';
+
+  return `<div class="item" data-item="${esc(it.id)}">
     <div class="row">
       <span class="dot ${it.status}"></span>
       <div class="grow">
-        <span class="name">${esc(it.name)}</span>
-        <span class="amount">${esc(it.amount)}</span>
-        ${originBadge(it)}${ownedBadge(it)}
+        <span class="name" ${from ? `title="${esc(from)}"` : ''}>${esc(it.name)}</span>
+        ${amount ? `<span class="amount">${esc(amount)}</span>` : ''}
         ${target}
       </div>
       <div class="ctrls">${qty}${actions}</div>
@@ -644,29 +739,17 @@ function itemHtml(it) {
   </div>`;
 }
 
-/* Uma linha pode juntar várias entradas do Cookidoo com o mesmo nome — três
-   receitas a pedir cebola, ou um artigo que escreveste duas vezes. */
-
-function originBadge(it) {
-  const s = it.sources || {};
-  const recipes = it.recipes || [];
-  const parts = [];
-  if (s.receita) {
-    parts.push(recipes.length === 1 ? recipes[0]
-      : `${recipes.length || s.receita} receitas`);
-  }
-  if (s.extra) parts.push('teu');
-  if (!parts.length) return '';
-  return `<span class="badge-src${s.receita ? ' recipe' : ''}"
-    title="${esc(recipes.length ? recipes.join(', ') : 'escrito por ti')}"
-    >${esc(parts.join(' · '))}</span>`;
-}
-
-function ownedBadge(it) {
-  // Só quando está mesmo tratado. Quantas entradas repetidas o Cookidoo tem
-  // por trás é problema nosso, não informação para quem faz as compras: um
-  // item que ainda falta comprar aparece na lista, e isso basta.
-  return it.owned ? '<span class="badge-owned">já tens</span>' : '';
+/* O LLM acha que este termo é um item que já tem produto — ou que não é para
+   comprar. Só conta depois de dizeres que sim. */
+function propostaHtml(it) {
+  const p = it.proposta;
+  const why = p.razao && p.razao.length > 12 ? ` title="${esc(p.razao)}"` : '';
+  const txt = p.ignorar
+    ? 'Não parece ser para comprar.'
+    : `É <b>${esc(p.item)}</b>? <span class="muted">→ ${esc(p.produto)}</span>`;
+  return `<div class="proposta"${why}><span class="txt">${txt}</span>
+    <span class="acts"><button class="primary" data-accept="${esc(it.id)}">${p.ignorar ? 'Ignorar' : 'Sim'}</button>
+    <button data-reject="${esc(it.id)}">Não</button></span></div>`;
 }
 
 function wire() {
@@ -676,6 +759,10 @@ function wire() {
     b.onclick = () => ignore(byId(b.dataset.ignore).name));
   document.querySelectorAll('[data-forget]').forEach(b =>
     b.onclick = () => forget(byId(b.dataset.forget).name));
+  document.querySelectorAll('[data-accept]').forEach(b =>
+    b.onclick = () => decide(byId(b.dataset.accept).name, true));
+  document.querySelectorAll('[data-reject]').forEach(b =>
+    b.onclick = () => decide(byId(b.dataset.reject).name, false));
   document.querySelectorAll('[data-qty-step]').forEach(b =>
     b.onclick = () => {
       const it = byId(b.dataset.qty);
@@ -697,6 +784,90 @@ async function ignore(term) {
     });
     patch(term, { status: 'ignorado', mapped: row });
   } catch (e) { say(esc(e.message), 'err'); }
+}
+
+async function decide(term, accept) {
+  try {
+    await api('/items/' + (accept ? 'accept' : 'reject'), {
+      method: 'POST', body: JSON.stringify({ term }) });
+    // Aceitar junta esta linha à do item, se ele também estiver na lista;
+    // reler da cópia do servidor é instantâneo e já traz tudo arrumado.
+    await load();
+    if (!accept && !CANDS[term]) prefetch();
+  } catch (e) { say(esc(e.message), 'err'); }
+}
+
+/* ---- sugestões: o que costumas comprar e ainda não está na lista ------- */
+
+let SUGS = [], SUG_LOADING = false, SUG_ALL = false;
+const SUG_FIRST = 5;   // o resto fica atrás de um clique: a lista vem primeiro
+
+async function loadSuggestions() {
+  if (SUG_LOADING) return;
+  SUG_LOADING = true;
+  try {
+    const r = await api('/suggestions');
+    SUGS = r.sugestoes || [];
+    renderSuggestions(r);
+  } catch (e) { $('#sug').hidden = true; }
+  SUG_LOADING = false;
+}
+
+function renderSuggestions(r) {
+  $('#sug').hidden = !SUGS.length;
+  if (!SUGS.length) return;
+  $('#sug-sub').textContent = `· ${SUGS.length}`;
+  const shown = SUG_ALL ? SUGS : SUGS.slice(0, SUG_FIRST);
+  $('#sug-list').innerHTML = shown.map((s, i) => {
+    const preco = s.preco_pago != null ? ` · pagaste ${money(s.preco_pago)}` : '';
+    const promo = s.promocao
+      ? `<span class="promo">promoção: ${money(s.promocao.preco)} (era ${money(s.promocao.pvpr)})</span>` : '';
+    return `<div class="sug-row">
+      <div class="grow"><b>${esc(s.item)}</b>${promo}
+        <small>${esc(s.razao)}</small>
+        <small>→ ${esc(s.produto)}${preco}</small></div>
+      <button data-sug="${i}">Adicionar</button>
+    </div>`;
+  }).join('') + (SUGS.length > shown.length
+    ? `<div class="sug-row"><button id="sug-more">mostrar mais ${SUGS.length - shown.length}</button></div>` : '');
+  document.querySelectorAll('[data-sug]').forEach(b => b.onclick = () => addSuggestion(b));
+  const more = $('#sug-more');
+  if (more) more.onclick = () => { SUG_ALL = true; renderSuggestions(r); };
+}
+
+// Recolhido ou aberto, como o deixaste da última vez.
+try { if (localStorage.getItem('continente-sug') === 'aberto') $('#sug').open = true; } catch (e) {}
+$('#sug').addEventListener('toggle', () => {
+  try { localStorage.setItem('continente-sug', $('#sug').open ? 'aberto' : 'fechado'); } catch (e) {}
+});
+
+async function addSuggestion(button) {
+  const s = SUGS[Number(button.dataset.sug)];
+  button.disabled = true;
+  button.textContent = 'a adicionar…';
+  try {
+    await api('/suggestions', { method: 'POST', body: JSON.stringify({
+      item: s.item, pid: s.pid, produto: s.produto }) });
+    say(`<b>${esc(s.item)}</b> foi para a lista do Cookidoo, já com produto.`, 'ok');
+    await load();   // relê a lista, e as sugestões com ela
+  } catch (e) {
+    say(esc(e.message), 'err');
+    button.disabled = false;
+    button.textContent = 'Adicionar';
+  }
+}
+
+/* O LLM corre no servidor, termo a termo. A primeira vez demora; depois vem
+   quase tudo da cache. Quando há propostas novas, a lista relê-se. */
+let PROPOSING = false;
+async function propose() {
+  if (PROPOSING || !ITEMS.some(i => i.status === 'por_decidir')) return;
+  PROPOSING = true;
+  try {
+    const r = await api('/items/propose', { method: 'POST' });
+    if (r.propostas) await load();
+  } catch (e) { /* sem LLM a lista continua a funcionar */ }
+  PROPOSING = false;
 }
 
 async function forget(term) {
@@ -829,6 +1000,8 @@ function renderPanel(id) {
   panel.querySelectorAll('[data-open-product]').forEach(b =>
     b.onclick = e => { e.preventDefault(); e.stopPropagation(); openProduct(JSON.parse(b.dataset.openProduct)); });
   panel.querySelector('[data-save-selection]').onclick = () => saveSelection(id);
+  panel.querySelector('[data-ignore-in]')?.addEventListener('click', () => { OPEN = null; ignore(term); });
+  panel.querySelector('[data-forget-in]')?.addEventListener('click', () => { OPEN = null; forget(term); });
   panel.querySelector('[data-more]')?.addEventListener('click', () => searchMore(id));
 
   const input = panel.querySelector('.searchbar input');
@@ -931,7 +1104,10 @@ function candsHtml(list, accepted = [], id) {
     : 'Escolhe um ou mais produtos.';
   return `<div class="cands">${rows || '<span class="muted">Nada encontrado. Procura por outro termo:</span>'}</div>
     <div class="choice-actions"><small>${label}</small>
-      <button class="primary" data-save-selection ${selected.size ? '' : 'disabled'}>Guardar seleção</button></div>${
+      <span class="acts">${(byId(id) || {}).status === 'por_decidir'
+        ? '<button data-ignore-in title="Nunca mandar isto para o carrinho">Não comprar</button>'
+        : '<button data-forget-in title="Volta a ficar por decidir">Esquecer escolha</button>'}
+      <button class="primary" data-save-selection ${selected.size ? '' : 'disabled'}>Guardar seleção</button></span></div>${
       search && list.length < search.total ? `<button data-more>Mostrar mais (${list.length} de ${search.total})</button>` : ''}`;
 }
 
@@ -1139,24 +1315,85 @@ async function openProduct(choice) {
 /* ---- barra de topo ----------------------------------------------------- */
 
 $('#reload').onclick = () => load(true);
-$('#hideOwned').onchange = () => { render(); prefetch(); };
 addEventListener('scroll', hideTip, { passive: true });
+
+/* Um nome vai direto. Uma frase ("leite, natas e o que falta para bacalhau à
+   brás") passa pelo servidor, que a separa em itens; nada entra no Cookidoo
+   antes de confirmares. */
+const isSimple = t => !/,|;|\n|\se\s/i.test(t) && t.trim().split(/\s+/).length <= 3;
+let PREVIEW = null;
+
+async function addNames(names) {
+  await api('/sync/additional', { method: 'POST', body: JSON.stringify({ names }) });
+  await load();
+  say(names.length === 1
+    ? `<b>${esc(names[0])}</b> foi para a lista do Cookidoo.`
+    : `${names.length} itens foram para a lista do Cookidoo.`, 'ok');
+}
 
 $('#add-item').onsubmit = async e => {
   e.preventDefault();
   const input = $('#add-name');
-  const name = input.value.trim();
-  if (!name) return;
+  const text = input.value.trim();
+  if (!text) return;
   const button = e.currentTarget.querySelector('button');
   button.disabled = true;
   try {
-    await api('/sync/additional', { method: 'POST', body: JSON.stringify({ names: [name] }) });
-    input.value = '';
-    await load();
-    say(`<b>${esc(name)}</b> foi adicionado à lista do Cookidoo.`, 'ok');
-  } catch (err) { say(esc(err.message), 'err'); }
+    if (isSimple(text)) {
+      await addNames([text]);
+      input.value = '';
+    } else {
+      $('#add-preview').innerHTML = '<div class="preview"><span class="spin"></span> a ler o pedido…</div>';
+      const r = await api('/sync/parse', { method: 'POST', body: JSON.stringify({ text }) });
+      // Em casa e já na lista começam desligados; o resto, ligado.
+      PREVIEW = { ...r, itens: r.itens.map(i => ({ ...i, on: !i.em_casa && !i.na_lista })) };
+      renderPreview();
+    }
+  } catch (err) {
+    $('#add-preview').innerHTML = '';
+    say(esc(err.message), 'err');
+  }
   button.disabled = false;
 };
+
+function renderPreview() {
+  if (!PREVIEW) { $('#add-preview').innerHTML = ''; return; }
+  const n = PREVIEW.itens.filter(i => i.on).length;
+  const head = PREVIEW.receita
+    ? `Para <b>${esc(PREVIEW.receita)}</b> — toca para tirar ou pôr`
+    : 'Toca para tirar ou pôr';
+  const legend = PREVIEW.itens.some(i => i.produto)
+    ? ' · <span class="ready" style="display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--ok)"></span> já tem produto' : '';
+  const chip = (i, k) => {
+    const note = i.na_lista ? 'já na lista' : i.em_casa ? 'em casa?' : '';
+    return `<button type="button" class="chip ${i.on ? 'on' : ''}" data-chip="${k}"
+      title="${esc(i.produto ? '→ ' + i.produto : 'ainda sem produto: fica por decidir')}">
+      ${i.produto ? '<span class="ready"></span>' : ''}<span class="n">${esc(i.nome)}</span>${
+      note ? ` <small>${note}</small>` : ''}</button>`;
+  };
+  $('#add-preview').innerHTML = `<div class="preview">
+    <div class="head">${head}${legend}</div>
+    <div class="chips">${PREVIEW.itens.map(chip).join('')}</div>
+    <div class="acts"><button type="button" id="pv-cancel">Cancelar</button>
+      <button type="button" class="primary" id="pv-add" ${n ? '' : 'disabled'}>Adicionar ${n} à lista</button></div>
+  </div>`;
+  document.querySelectorAll('[data-chip]').forEach(b => b.onclick = () => {
+    const it = PREVIEW.itens[Number(b.dataset.chip)];
+    it.on = !it.on;
+    renderPreview();
+  });
+  $('#pv-cancel').onclick = () => { PREVIEW = null; renderPreview(); };
+  $('#pv-add').onclick = async () => {
+    const names = PREVIEW.itens.filter(i => i.on).map(i => i.nome);
+    $('#pv-add').disabled = true;
+    try {
+      await addNames(names);
+      PREVIEW = null;
+      $('#add-name').value = '';
+      renderPreview();
+    } catch (err) { say(esc(err.message), 'err'); $('#pv-add').disabled = false; }
+  };
+}
 
 /* A primeira abertura aproveita a cópia em memória do backend; depois,
    enquanto o painel está visível, atualiza a origem sem pedir intervenção. */
@@ -1171,7 +1408,7 @@ $('#send').onclick = async () => {
   try {
     const r = await api('/sync/send', {
       method: 'POST', body: JSON.stringify({
-        include_owned: false, mark_done: $('#markDone').checked })
+        include_owned: false, mark_done: true })
     });
     // Sem o item da lista e o nome do produto, um "7721353 — esgotado" não
     // diz nada a ninguém.
@@ -1489,25 +1726,143 @@ $('#pv-snap').onclick = async () => {
   b.disabled = false; b.textContent = 'Registar preços de hoje';
 };
 
+/* ---- encomendas ------------------------------------------------------- */
+
+let OV_ORDERS = [], OV_CURRENT = null;
+
+const ovDay = d => d ? `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}` : 'sem data';
+const ovQty = (q, u) => q == null ? '' :
+  `${String(+q.toFixed(3)).replace('.', ',')} ${u || ''}`.trim();
+const ovAberta = o => (o.estado || '').toLowerCase() === 'aberta';
+
+async function ovLoad() {
+  try {
+    const r = await api('/orders');
+    OV_ORDERS = r.orders;
+    const s = r.stats;
+    $('#ov-stats').textContent = s.encomendas
+      ? `${s.encomendas} encomendas · ${s.produtos} produtos diferentes · ${pvEur(s.gasto)} desde ${ovDay(s.desde)}`
+      : 'ainda sem encomendas lidas';
+    ovRenderList();
+    if (OV_ORDERS.length && !OV_CURRENT) ovSelect(OV_ORDERS[0].numero);
+  } catch (e) {
+    $('#ov-list').innerHTML = `<div class="empty">${esc(e.message)}</div>`;
+  }
+}
+
+function ovRenderList() {
+  if (!OV_ORDERS.length) {
+    $('#ov-list').innerHTML = '<div class="empty">Ainda não há encomendas. Carrega em “Atualizar encomendas”.</div>';
+    return;
+  }
+  $('#ov-list').innerHTML = OV_ORDERS.map(o => `
+    <button class="prod" data-numero="${esc(o.numero)}" aria-current="${o.numero === OV_CURRENT}">
+      <span class="n">${ovDay(o.dia)}
+        <small>${esc(o.numero)} · ${o.linhas} ${o.linhas === 1 ? 'produto' : 'produtos'}</small></span>
+      <span style="text-align:right">${pvEur(o.total)}<br>
+        <span class="ord-estado ${ovAberta(o) ? 'aberta' : ''}">${esc(o.estado || '—')}</span></span>
+    </button>`).join('');
+  document.querySelectorAll('#ov-list .prod').forEach(b =>
+    b.onclick = async () => {
+      await ovSelect(b.dataset.numero);
+      // Numa coluna só, o detalhe fica por baixo da lista: sem isto o toque
+      // parecia não fazer nada.
+      if (matchMedia('(max-width: 880px)').matches)
+        $('#ov-detail').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+}
+
+async function ovSelect(numero) {
+  OV_CURRENT = numero;
+  ovRenderList();
+  $('#ov-detail').innerHTML = '<div class="empty">a carregar…</div>';
+  try {
+    ovRenderDetail(await api('/orders/' + encodeURIComponent(numero)));
+  } catch (e) {
+    $('#ov-detail').innerHTML = `<div class="empty">${esc(e.message)}</div>`;
+  }
+}
+
+function ovRenderDetail(o) {
+  const poupanca = o.linhas.reduce((t, l) => t + (l.desconto || 0), 0);
+  const cartao = o.linhas.reduce((t, l) => t + (l.cartao || 0), 0);
+  const porCategoria = {};
+  for (const l of o.linhas) (porCategoria[l.categoria || 'Outros'] ||= []).push(l);
+
+  const linhas = Object.entries(porCategoria).map(([cat, ls]) => `
+    <div class="ord-cat">${esc(cat)}</div>
+    ${ls.map(l => `<div class="ord-linha">
+      <div class="n"><button data-pid="${esc(l.pid)}">${esc(l.nome || l.pid)}</button>
+        <small>${esc(l.marca || '')}${l.vezes > 1
+          ? `<span class="ord-vezes">em ${l.vezes} encomendas</span>`
+          : '<span class="ord-vezes nova">primeira vez</span>'}</small></div>
+      <span class="ord-qtd">${esc(ovQty(l.quantidade, l.unidade))}</span>
+      <span class="ord-valor"><b>${pvEur(l.total)}</b>${
+        l.desconto ? `<span class="desc">−${pvEur(l.desconto)}</span>` : ''}</span>
+    </div>`).join('')}`).join('');
+
+  $('#ov-detail').innerHTML = `
+    <h2 class="figure-title">Encomenda ${esc(o.numero)}
+      <span class="ord-estado ${ovAberta(o) ? 'aberta' : ''}">${esc(o.estado || '')}</span></h2>
+    <p class="figure-sub">${ovDay(o.dia)}${o.janela && o.dia ? ' · ' + esc(o.janela) : ''}</p>
+    <div class="kpis">
+      <div class="kpi"><div class="label">total</div><div class="value">${pvEur(o.total)}</div></div>
+      <div class="kpi"><div class="label">produtos</div><div class="value small">${o.linhas.length}</div></div>
+      ${poupanca ? `<div class="kpi"><div class="label">poupaste</div>
+        <div class="value small" style="color:var(--ok)">${pvEur(poupanca)}</div></div>` : ''}
+      ${cartao ? `<div class="kpi"><div class="label">em cartão</div>
+        <div class="value small">${pvEur(cartao)}</div></div>` : ''}
+    </div>
+    <dl class="ord-info">
+      ${o.loja ? `<dt>loja</dt><dd>${esc(o.loja)}</dd>` : ''}
+      ${o.metodo_entrega ? `<dt>entrega</dt><dd>${esc(o.metodo_entrega)}${
+        o.custo_entrega ? ' · ' + pvEur(o.custo_entrega) : ''}</dd>` : ''}
+      ${o.pagamento ? `<dt>pagamento</dt><dd>${esc(o.pagamento)}</dd>` : ''}
+      ${o.sacos ? `<dt>sacos</dt><dd>${pvEur(o.sacos)}</dd>` : ''}
+    </dl>
+    ${linhas}`;
+
+  $('#ov-detail').querySelectorAll('.ord-linha button').forEach(b => {
+    const l = o.linhas.find(x => x.pid === b.dataset.pid);
+    b.onclick = () => openProduct({ pid: l.pid, name: l.nome });
+  });
+}
+
+$('#ov-sync').onclick = async () => {
+  const b = $('#ov-sync'); b.disabled = true; b.textContent = 'a atualizar…';
+  try {
+    const r = await api('/orders/sync', { method: 'POST' });
+    await ovLoad();
+    const n = r.lidas.length;
+    $('#ov-stats').textContent += n
+      ? ` · ${n} ${n === 1 ? 'encomenda lida agora' : 'encomendas lidas agora'}` : ' · nada de novo';
+    if (OV_CURRENT) ovSelect(OV_CURRENT);
+  } catch (e) { $('#ov-stats').textContent = e.message; }
+  b.disabled = false; b.textContent = 'Atualizar encomendas';
+};
+
 /* ---- separadores --------------------------------------------------- */
 
+const TABS = ['lista', 'precos', 'encomendas'];
+
 function mostrar(qual) {
-  const precos = qual === 'precos';
-  $('#view-lista').hidden = precos;
-  $('#view-precos').hidden = !precos;
-  $('#tab-lista').setAttribute('aria-selected', String(!precos));
-  $('#tab-precos').setAttribute('aria-selected', String(precos));
-  document.querySelectorAll('.only-lista').forEach(e => { e.hidden = precos; });
-  $('#send').hidden = precos;
-  $('#reload').hidden = precos;
+  if (!TABS.includes(qual)) qual = 'lista';
+  for (const t of TABS) {
+    $('#view-' + t).hidden = t !== qual;
+    $('#tab-' + t).setAttribute('aria-selected', String(t === qual));
+  }
+  const lista = qual === 'lista';
+  document.querySelectorAll('.only-lista').forEach(e => { e.hidden = !lista; });
+  $('#send').hidden = !lista;
+  $('#reload').hidden = !lista;
   hideTip();
-  // Os preços só se vão buscar quando abres o separador.
-  if (precos && !PV_PRODUCTS.length) pvLoad();
+  // Os outros separadores só vão buscar dados quando os abres.
+  if (qual === 'precos' && !PV_PRODUCTS.length) pvLoad();
+  if (qual === 'encomendas' && !OV_ORDERS.length) ovLoad();
   try { localStorage.setItem('continente-tab', qual); } catch (e) {}
 }
 
-$('#tab-lista').onclick = () => mostrar('lista');
-$('#tab-precos').onclick = () => mostrar('precos');
+for (const t of TABS) $('#tab-' + t).onclick = () => mostrar(t);
 
 let tabInicial = 'lista';
 try { tabInicial = localStorage.getItem('continente-tab') || 'lista'; } catch (e) {}

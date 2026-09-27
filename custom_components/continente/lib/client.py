@@ -283,6 +283,15 @@ class ContinenteClient:
             )
         return {"list": list_name, "products": parsing.parse_products(r.text)}
 
+    def account_page(self, page_url: str) -> str:
+        """HTML de uma página da área de conta (encomendas, por exemplo)."""
+        self.ensure_authenticated()
+        r = self.http.get(page_url, timeout=self.timeout, allow_redirects=True)
+        r.raise_for_status()
+        if "/login/" in r.url:
+            raise ContinenteError("a área de conta pediu login outra vez")
+        return r.text
+
     # ---------------------------------------------------------------- carrinho
 
     def cart(self, require_auth: bool = True) -> dict:

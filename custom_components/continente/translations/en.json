@@ -26,9 +26,16 @@
       "init": {
         "title": "Continente",
         "data": {
-          "scan_minutes": "Minutos entre leituras"
-        }
+          "scan_minutes": "Minutos entre leituras",
+          "ollama_url": "Ollama URL (optional)",
+          "ollama_model": "Chat model",
+          "ollama_embed_model": "Embedding model"
+        },
+        "description": "Ollama is used to merge names that mean the same thing and for suggestions. Everything works without it, just less smartly. Example: http://192.168.1.50:11434"
       }
+    },
+    "error": {
+      "ollama": "{detail}"
     }
   }
 }

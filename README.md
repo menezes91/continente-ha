@@ -14,8 +14,13 @@ preços dos produtos que compras, e põe tudo dentro do Home Assistant.
 
 ## O que traz
 
-**Painel próprio na barra lateral** — a app de mapeamento e os gráficos de
-preços, servidos pela própria integração.
+**Painel próprio na barra lateral** — a app de mapeamento, os gráficos de
+preços e o histórico de encomendas, servidos pela própria integração.
+
+**Histórico de encomendas** — lido da tua conta no continente.pt de seis em
+seis horas: o que compraste, quanto pagaste, o desconto, e quantas vezes cada
+produto já veio. As encomendas faturadas não voltam a ser lidas; as abertas
+sim, porque ainda se podem editar.
 
 **Sensores**
 
@@ -35,7 +40,7 @@ sério.
 
 **Serviços** — `continente.enviar_lista`, `continente.adicionar_produto`,
 `continente.remover_produto`, `continente.registar_precos`,
-`continente.esvaziar_carrinho`.
+`continente.esvaziar_carrinho`, `continente.atualizar_encomendas`.
 
 ## Instalação
 
@@ -62,6 +67,43 @@ não com a lista de compras.
 As credenciais são validadas contra os sites antes de a configuração ser
 guardada — se forem recusadas, a configuração não avança.
 
+### Ollama (opcional)
+
+**Continente → Configurar** tem o endereço de um Ollama na tua rede (por
+exemplo `http://192.168.1.50:11434`), o modelo de chat e o de embeddings. Serve
+para juntar nomes da lista que são a mesma coisa e para as sugestões; sem ele
+tudo funciona, com menos inteligência. Ao guardar, o Home Assistant confirma
+que o Ollama responde e que os modelos estão instalados.
+
+**Juntar termos.** "Cebolas", "cebola" e "Cebola" são sempre a mesma decisão,
+sem LLM. O que exige ler o nome — "gemas de ovo" é ovos, "Leite vaca" é leite,
+"água" de uma receita não se compra — o modelo propõe no painel, ao lado do
+item, e só conta quando carregas em **É isso**. Recusar fica registado e a
+mesma junção não volta a ser proposta. O modelo só junta a itens que já têm
+produto escolhido: é aí que uma junção te poupa trabalho.
+
+**Adicionar por frase.** A caixa de adicionar aceita "leite, natas e o que
+falta para bacalhau à brás". O LLM separa em itens, com os nomes que já usas
+(para caírem no produto que já escolheste), junta os ingredientes da receita e
+deixa desligados os que costumas ter em casa (sal, azeite, alho). Mostra tudo
+antes; nada vai para o Cookidoo sem carregares em **Adicionar**. Um nome só
+("leite") vai direto, sem esperar pelo modelo.
+
+**Sugestões.** Por cima da lista, o que costumas comprar e ainda não vai:
+"leite meio-gordo — costuma vir a cada 2 encomendas; não vem há 2". O ritmo
+conta-se em encomendas, não em dias, para as semanas sem encomendas não
+fazerem tudo parecer atrasado; e conta-se por item, não por produto — o LLM
+junta o leite Continente e o Milhafre em "leite meio-gordo". Um item que
+compraste duas vezes há meses e nunca mais não aparece. **Adicionar** põe-no
+na lista do Cookidoo já com o produto, e vai direto para o carrinho no próximo
+envio. Sem Ollama as sugestões funcionam, mas cada produto conta sozinho.
+
+Testado com `qwen3.6` (35B MoE) numa RTX 3090: ~1 s por termo. Uma lista nova
+de 150 termos leva um par de minutos da primeira vez; depois as respostas vêm
+da cache.
+
+No computador do Ollama, `OLLAMA_HOST=0.0.0.0` para aceitar ligações da rede.
+
 ## Onde ficam os dados
 
 Em `config/continente/`:
@@ -69,8 +111,11 @@ Em `config/continente/`:
 ```
 sessao.json                    cookies da sessão
 mapeamento_cookidoo.csv        as tuas decisões (editável à mão)
+itens.csv                      termos juntos a um item, e propostas do LLM (editável)
 meus_produtos_continente.csv   produtos que já compras
 precos.db                      histórico de preços
+encomendas.db                  histórico de encomendas
+llm.db                         respostas do Ollama já dadas, para não repetir
 cookidoo_cookies.pickle        sessão do Cookidoo
 ```
 

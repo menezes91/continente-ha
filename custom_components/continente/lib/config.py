@@ -28,22 +28,28 @@ DATA_DIR = Path(__file__).resolve().parent
 
 SESSION_FILE = DATA_DIR / "sessao.json"
 MAPPING_FILE = DATA_DIR / "mapeamento_cookidoo.csv"
+ITEMS_FILE = DATA_DIR / "itens.csv"
 KNOWN_PRODUCTS_FILE = DATA_DIR / "meus_produtos_continente.csv"
 PRICES_FILE = DATA_DIR / "precos.db"
+ORDERS_FILE = DATA_DIR / "encomendas.db"
+LLM_CACHE_FILE = DATA_DIR / "llm.db"
 COOKIDOO_COOKIES = DATA_DIR / "cookidoo_cookies.pickle"
 
 
 def set_data_dir(path) -> None:
     """Define onde ficam os dados persistentes (`config/continente/`)."""
-    global DATA_DIR, SESSION_FILE, MAPPING_FILE, KNOWN_PRODUCTS_FILE
-    global PRICES_FILE, COOKIDOO_COOKIES
+    global DATA_DIR, SESSION_FILE, MAPPING_FILE, ITEMS_FILE, KNOWN_PRODUCTS_FILE
+    global PRICES_FILE, ORDERS_FILE, LLM_CACHE_FILE, COOKIDOO_COOKIES
 
     DATA_DIR = Path(path)
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     SESSION_FILE = DATA_DIR / "sessao.json"
     MAPPING_FILE = DATA_DIR / "mapeamento_cookidoo.csv"
+    ITEMS_FILE = DATA_DIR / "itens.csv"
     KNOWN_PRODUCTS_FILE = DATA_DIR / "meus_produtos_continente.csv"
     PRICES_FILE = DATA_DIR / "precos.db"
+    ORDERS_FILE = DATA_DIR / "encomendas.db"
+    LLM_CACHE_FILE = DATA_DIR / "llm.db"
     COOKIDOO_COOKIES = DATA_DIR / "cookidoo_cookies.pickle"
 
 

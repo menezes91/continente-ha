@@ -41,6 +41,27 @@ def normalize(text: str) -> str:
     return re.sub(r"\s+", " ", re.sub(r"[^a-z0-9\s]", " ", text)).strip()
 
 
+def _singular(word: str) -> str:
+    """Singular aproximado, só para comparar: `cebolas` e `cebola` batem."""
+    for plural, single in (("oes", "ao"), ("aes", "ao"), ("zes", "z"),
+                           ("res", "r"), ("eis", "el"), ("ais", "al")):
+        if word.endswith(plural) and len(word) > len(plural) + 2:
+            return word[: -len(plural)] + single
+    if word.endswith("s") and len(word) > 3 and word[-2] in "aeiou":
+        return word[:-1]
+    return word
+
+
+def item_key(text: str) -> str:
+    """A chave de um item: `normalize` e sem plural.
+
+    "Cebolas", "cebola" e "Cebola " são a mesma decisão. É uma regra fixa e
+    barata — o que precisa de ler o nome ("gemas de ovo" é ovos) fica para o
+    LLM, e só entra quando aceitas a proposta.
+    """
+    return " ".join(_singular(w) for w in normalize(text).split())
+
+
 def _tokens(text: str) -> set[str]:
     return {t for t in normalize(text).split() if t and t not in _STOPWORDS}
 
@@ -73,12 +94,22 @@ class MappingStore:
     é uma linha por par (termo, produto).
     """
 
-    def __init__(self, path: Path | None = None):
+    def __init__(self, path: Path | None = None, resolver=None):
         # Resolvido agora, não no import: o Home Assistant só diz onde ficam
         # os dados depois de o módulo estar carregado.
         self.path = path or config.MAPPING_FILE
+        # Termo -> item: "gemas de ovo" -> "ovos", quando aceitaste essa
+        # junção. Sem resolver, cada termo é o seu próprio item.
+        self.resolver = resolver or (lambda term: term)
         self.rows: dict[str, list[dict]] = {}
         self.load()
+
+    def item(self, term: str) -> str:
+        """O item a que o termo pertence."""
+        return self.resolver(term)
+
+    def key(self, term: str) -> str:
+        return item_key(self.item(term))
 
     def load(self) -> None:
         self.rows = {}
@@ -86,7 +117,7 @@ class MappingStore:
             return
         with self.path.open(encoding="utf-8", newline="") as f:
             for row in csv.DictReader(f):
-                key = normalize(row.get("termo", ""))
+                key = item_key(row.get("termo", ""))
                 pid = (row.get("pid") or "").strip()
                 if not key or not pid:
                     continue
@@ -111,19 +142,20 @@ class MappingStore:
 
     def get(self, term: str) -> list[dict]:
         """Todos os produtos aceites para este termo."""
-        return self.rows.get(normalize(term), [])
+        return self.rows.get(self.key(term), [])
 
     def add(self, term: str, pid: str, name: str = "",
             quantity: float = 1.0) -> dict:
         """Acrescenta um produto aos aceites, sem apagar os outros."""
         entry = {
-            "termo": term,
+            # Guarda-se o item, não o termo: é o que se lê no CSV.
+            "termo": self.item(term),
             "pid": str(pid),
             "nome_continente": name,
             "quantidade": quantity,
             "atualizado": time.strftime("%Y-%m-%d"),
         }
-        bucket = self.rows.setdefault(normalize(term), [])
+        bucket = self.rows.setdefault(self.key(term), [])
         existing = next((e for e in bucket if e["pid"] == str(pid)), None)
         if existing:
             existing.update(entry)
@@ -137,12 +169,12 @@ class MappingStore:
     def set(self, term: str, pid: str, name: str = "",
             quantity: float = 1.0) -> dict:
         """Deixa este produto como o único aceite para o termo."""
-        self.rows[normalize(term)] = []
+        self.rows[self.key(term)] = []
         return self.add(term, pid, name, quantity)
 
     def remove(self, term: str, pid: str) -> bool:
         """Tira um produto dos aceites, deixando os restantes."""
-        key = normalize(term)
+        key = self.key(term)
         bucket = self.rows.get(key)
         if not bucket:
             return False
@@ -157,7 +189,7 @@ class MappingStore:
 
     def set_quantity(self, term: str, quantity: float) -> list[dict]:
         """A quantidade é do item da lista, não de cada produto."""
-        bucket = self.rows.get(normalize(term), [])
+        bucket = self.rows.get(self.key(term), [])
         for entry in bucket:
             entry["quantidade"] = quantity
             entry["atualizado"] = time.strftime("%Y-%m-%d")
@@ -165,7 +197,7 @@ class MappingStore:
         return bucket
 
     def forget(self, term: str) -> bool:
-        key = normalize(term)
+        key = self.key(term)
         if key in self.rows:
             del self.rows[key]
             self.save()

@@ -13,7 +13,12 @@ from .const import (
     CONF_CONTINENTE_PASSWORD,
     CONF_COOKIDOO_EMAIL,
     CONF_COOKIDOO_PASSWORD,
+    CONF_OLLAMA_EMBED_MODEL,
+    CONF_OLLAMA_MODEL,
+    CONF_OLLAMA_URL,
     CONF_SCAN_MINUTES,
+    DEFAULT_OLLAMA_EMBED_MODEL,
+    DEFAULT_OLLAMA_MODEL,
     DEFAULT_SCAN_MINUTES,
     DOMAIN,
 )
@@ -61,7 +66,7 @@ class ContinenteConfigFlow(ConfigFlow, domain=DOMAIN):
 
 
 class ContinenteOptionsFlow(OptionsFlow):
-    """De quanto em quanto tempo se vai ao site."""
+    """De quanto em quanto tempo se vai ao site, e onde está o Ollama."""
 
     def __init__(self, entry: ConfigEntry) -> None:
         self.entry = entry
@@ -69,18 +74,62 @@ class ContinenteOptionsFlow(OptionsFlow):
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
     ) -> FlowResult:
+        errors: dict[str, str] = {}
+        placeholders = {"detail": ""}
+        current = {**self.entry.options, **(user_input or {})}
+
         if user_input is not None:
-            return self.async_create_entry(title="", data=user_input)
+            user_input[CONF_OLLAMA_URL] = user_input.get(CONF_OLLAMA_URL, "").strip()
+            # Sem URL não há Ollama, e não há nada para validar.
+            if user_input[CONF_OLLAMA_URL]:
+                detail = await self.hass.async_add_executor_job(
+                    _check_ollama, self.hass.config.path(DOMAIN), user_input)
+                if detail:
+                    errors[CONF_OLLAMA_URL] = "ollama"
+                    placeholders["detail"] = detail
+            if not errors:
+                return self.async_create_entry(title="", data=user_input)
+
         return self.async_show_form(
             step_id="init",
+            errors=errors,
+            description_placeholders=placeholders,
             data_schema=vol.Schema({
                 vol.Optional(
                     CONF_SCAN_MINUTES,
-                    default=self.entry.options.get(
-                        CONF_SCAN_MINUTES, DEFAULT_SCAN_MINUTES),
+                    default=current.get(CONF_SCAN_MINUTES, DEFAULT_SCAN_MINUTES),
                 ): vol.All(vol.Coerce(int), vol.Range(min=5, max=1440)),
+                vol.Optional(
+                    CONF_OLLAMA_URL, default=current.get(CONF_OLLAMA_URL, ""),
+                ): str,
+                vol.Optional(
+                    CONF_OLLAMA_MODEL,
+                    default=current.get(CONF_OLLAMA_MODEL, DEFAULT_OLLAMA_MODEL),
+                ): str,
+                vol.Optional(
+                    CONF_OLLAMA_EMBED_MODEL,
+                    default=current.get(CONF_OLLAMA_EMBED_MODEL,
+                                        DEFAULT_OLLAMA_EMBED_MODEL),
+                ): str,
             }),
         )
+
+
+def _check_ollama(data_dir: str, user_input: dict[str, Any]) -> str | None:
+    """Fala mesmo com o Ollama. Devolve o problema, ou `None`."""
+    from .lib import config as lib_config
+    from .lib.llm import LLMError, OllamaClient
+
+    lib_config.set_data_dir(data_dir)
+    try:
+        OllamaClient(
+            user_input[CONF_OLLAMA_URL],
+            user_input.get(CONF_OLLAMA_MODEL) or DEFAULT_OLLAMA_MODEL,
+            user_input.get(CONF_OLLAMA_EMBED_MODEL) or None,
+        ).check()
+    except LLMError as exc:
+        return str(exc)
+    return None
 
 
 def _check_credentials(data_dir: str, user_input: dict[str, Any]) -> str | None:

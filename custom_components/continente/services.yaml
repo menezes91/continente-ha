@@ -56,3 +56,16 @@ registar_precos:
 esvaziar_carrinho:
   name: Esvaziar carrinho
   description: Remove tudo o que está no carrinho do Continente.
+
+atualizar_encomendas:
+  name: Atualizar encomendas
+  description: >-
+    Vai buscar ao continente.pt as encomendas novas e relê as que ainda estão
+    abertas. Corre sozinho de seis em seis horas.
+  fields:
+    todas:
+      name: Reler todas
+      description: Volta a ler também as encomendas já faturadas.
+      default: false
+      selector:
+        boolean:

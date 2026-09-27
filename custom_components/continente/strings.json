@@ -26,9 +26,16 @@
       "init": {
         "title": "Continente",
         "data": {
-          "scan_minutes": "Minutos entre leituras"
-        }
+          "scan_minutes": "Minutos entre leituras",
+          "ollama_url": "URL do Ollama (opcional)",
+          "ollama_model": "Modelo de chat",
+          "ollama_embed_model": "Modelo de embeddings"
+        },
+        "description": "O Ollama serve para juntar nomes que são a mesma coisa e para as sugestões. Sem ele tudo funciona, com menos inteligência. Exemplo: http://192.168.1.50:11434"
       }
+    },
+    "error": {
+      "ollama": "{detail}"
     }
   }
 }

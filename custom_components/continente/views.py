@@ -39,7 +39,7 @@ async def _run(hass: HomeAssistant, fn, *args):
         return web.json_response(
             await hass.async_add_executor_job(fn, *args)
         )
-    except (ContinenteError, CookidooError) as exc:
+    except (ContinenteError, CookidooError, ValueError) as exc:
         return web.json_response({"detail": str(exc)}, status=400)
     except Exception as exc:  # noqa: BLE001 - a UI mostra a mensagem
         _LOGGER.exception("erro a servir o painel")
@@ -124,6 +124,22 @@ class AdditionalItemsView(HomeAssistantView):
         body = await request.json()
         return await _run(hass, lambda: {
             "items": c.sync.add_additional_items(body.get("names") or [])})
+
+
+class ParseRequestView(HomeAssistantView):
+    """Texto livre -> itens para confirmar. Não escreve nada no Cookidoo."""
+
+    url = f"{API_BASE}/sync/parse"
+    name = "api:continente:parse"
+    requires_auth = False
+
+    async def post(self, request: web.Request) -> web.Response:
+        hass = request.app["hass"]
+        c = _coordinator(hass)
+        text = ((await request.json()).get("text") or "").strip()
+        if not text:
+            return web.json_response({"detail": "escreve alguma coisa"}, status=400)
+        return await _run(hass, c.sync.parse_request, text)
 
 
 class MapView(HomeAssistantView):
@@ -295,12 +311,106 @@ class PriceHistoryView(HomeAssistantView):
         return await _run(hass, lambda: c.history.history(pid))
 
 
+class ItemsProposeView(HomeAssistantView):
+    """Pede ao LLM junções para os itens por decidir. Pode demorar."""
+
+    url = f"{API_BASE}/items/propose"
+    name = "api:continente:items:propose"
+    requires_auth = False
+
+    async def post(self, request: web.Request) -> web.Response:
+        hass = request.app["hass"]
+        c = _coordinator(hass)
+        return await _run(hass, c.sync.propose_items)
+
+
+class ItemsDecisionView(HomeAssistantView):
+    """Aceitar ou recusar a junção proposta para um termo."""
+
+    url = f"{API_BASE}/items/{{decision:(accept|reject)}}"
+    name = "api:continente:items:decision"
+    requires_auth = False
+
+    async def post(self, request: web.Request, decision: str) -> web.Response:
+        hass = request.app["hass"]
+        c = _coordinator(hass)
+        term = (await request.json())["term"]
+        fn = c.sync.accept_proposal if decision == "accept" else c.sync.reject_proposal
+        return await _run(hass, fn, term)
+
+
+class SuggestionsView(HomeAssistantView):
+    """O que costumas comprar e está na altura. A primeira vez pode demorar:
+    o LLM tem de dar nome aos produtos das encomendas."""
+
+    url = f"{API_BASE}/suggestions"
+    name = "api:continente:suggestions"
+    requires_auth = False
+
+    async def get(self, request: web.Request) -> web.Response:
+        hass = request.app["hass"]
+        c = _coordinator(hass)
+        return await _run(hass, c.suggestions)
+
+    async def post(self, request: web.Request) -> web.Response:
+        hass = request.app["hass"]
+        c = _coordinator(hass)
+        b = await request.json()
+        return await _run(hass, c.add_suggestion, b["item"], str(b["pid"]),
+                          b.get("produto") or "")
+
+
+class OrdersView(HomeAssistantView):
+    url = f"{API_BASE}/orders"
+    name = "api:continente:orders"
+    requires_auth = False
+
+    async def get(self, request: web.Request) -> web.Response:
+        hass = request.app["hass"]
+        c = _coordinator(hass)
+        return await _run(hass, lambda: {
+            "orders": c.orders.orders(), "stats": c.orders.stats()})
+
+
+class OrdersSyncView(HomeAssistantView):
+    url = f"{API_BASE}/orders/sync"
+    name = "api:continente:orders:sync"
+    requires_auth = False
+
+    async def post(self, request: web.Request) -> web.Response:
+        c = _coordinator(request.app["hass"])
+        try:
+            result = await c.async_sync_orders(
+                full=request.query.get("todas") == "true")
+        except ContinenteError as exc:
+            return web.json_response({"detail": str(exc)}, status=400)
+        return web.json_response(result)
+
+
+class OrderView(HomeAssistantView):
+    url = f"{API_BASE}/orders/{{numero}}"
+    name = "api:continente:orders:one"
+    requires_auth = False
+
+    async def get(self, request: web.Request, numero: str) -> web.Response:
+        hass = request.app["hass"]
+        c = _coordinator(hass)
+        order = await hass.async_add_executor_job(c.orders.order, numero)
+        if order is None:
+            return web.json_response({"detail": "encomenda desconhecida"},
+                                     status=404)
+        return web.json_response(order)
+
+
 ALL_VIEWS = [
     PanelPageView, ListView, CandidatesView, SearchView, AdditionalItemsView,
     MapView, MapManyView,
     MapOptionView, BestView, QuantityView, IgnoreView, SendView,
     CartView, ProductView, PricesTrackedView, PricesSnapshotView,
     PriceSparklinesView, PriceHistoryView,
+    # A rota fixa antes da que apanha qualquer número.
+    OrdersView, OrdersSyncView, OrderView,
+    ItemsProposeView, ItemsDecisionView, SuggestionsView, ParseRequestView,
 ]
 
 

@@ -3,15 +3,17 @@ from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
 
+from . import assistant
 from .client import ContinenteClient
 from .cookidoo import CookidooClient, CookidooError
+from .items import ACCEPTED, REJECTED, ItemStore, Normalizer
 from .mapping import (
     IGNORE,
     MappingStore,
     Matcher,
     cheapest,
+    item_key,
     load_known_products,
-    normalize,
 )
 
 
@@ -21,11 +23,16 @@ class ShoppingSync:
     def __init__(self, continente: ContinenteClient | None = None,
                  cookidoo: CookidooClient | None = None,
                  store: MappingStore | None = None,
-                 cookidoo_credentials: tuple[str, str] | None = None):
+                 cookidoo_credentials: tuple[str, str] | None = None,
+                 llm=None):
         self.continente = continente or ContinenteClient()
         self._cookidoo = cookidoo
         self._cookidoo_credentials = cookidoo_credentials
-        self.store = store or MappingStore()
+        # As junções aceites ("gemas de ovo" é ovos) decidem a que item cada
+        # termo pertence — e o mapeamento guarda-se por item.
+        self.items = ItemStore()
+        self.store = store or MappingStore(resolver=self.items.resolve)
+        self.normalizer = Normalizer(self.items, self.store, llm)
         self.matcher = Matcher(self.continente, self.store,
                                load_known_products())
         # A lista do Cookidoo custa um login e três pedidos. As decisões de
@@ -61,7 +68,8 @@ class ShoppingSync:
 
         items = [
             {**group, **self._state(group["name"])}
-            for group in _group_by_name(raw["ingredients"] + raw["additional"])
+            for group in _group_by_name(raw["ingredients"] + raw["additional"],
+                                        self.items.resolve)
             if include_owned or not group["owned"]
         ]
         return {
@@ -73,7 +81,8 @@ class ShoppingSync:
     def _state(self, term: str) -> dict:
         saved = self.store.get(term)
         if not saved:
-            return {"status": "por_decidir", "mapped": None, "options": []}
+            return {"status": "por_decidir", "mapped": None, "options": [],
+                    "proposta": self._proposal(term)}
         if any(e["pid"] == IGNORE for e in saved):
             return {"status": "ignorado", "mapped": saved[0], "options": []}
         pick = self.pick_best(term)
@@ -83,6 +92,19 @@ class ShoppingSync:
             "options": saved,
             "basis": pick["basis"] if len(saved) > 1 else None,
         }
+
+    def _proposal(self, term: str) -> dict | None:
+        """A junção que o LLM propõe para este termo, pronta a mostrar."""
+        row = self.items.proposal(term)
+        if not row:
+            return None
+        if row["item"] == IGNORE:
+            return {"ignorar": True, "razao": row["razao"]}
+        products = [e for e in self.store.get(row["item"]) if e["pid"] != IGNORE]
+        if not products:
+            return None   # o item perdeu o produto entretanto
+        return {"item": row["item"], "razao": row["razao"],
+                "produto": products[0].get("nome_continente") or products[0]["pid"]}
 
     def pick_best(self, term: str) -> dict:
         """Qual dos produtos aceites para este termo se compra hoje.
@@ -184,6 +206,26 @@ class ShoppingSync:
             self.store.add(term, pid, name, quantity)
         return self.store.get(term)
 
+    def parse_request(self, text: str) -> dict:
+        """Prepara a pré-visualização de um pedido em texto livre.
+
+        Cada item diz se já tem produto (vai direto para o carrinho) e se já
+        está na lista por comprar (não vale a pena pô-lo outra vez).
+        """
+        known = [entries[0]["termo"] for entries in self.store.rows.values()
+                 if any(e["pid"] != IGNORE for e in entries)]
+        parsed = assistant.parse(text, self.normalizer.llm, known)
+        pending = set()
+        if self._cached_list is not None:
+            pending = {i["key"] for i in self.shopping_list()["items"]
+                       if not i["owned"]}
+        for it in parsed["itens"]:
+            products = [e for e in self.store.get(it["nome"]) if e["pid"] != IGNORE]
+            it["produto"] = (products[0].get("nome_continente") or products[0]["pid"]
+                             if products else None)
+            it["na_lista"] = item_key(self.items.resolve(it["nome"])) in pending
+        return parsed
+
     def add_additional_items(self, names: list[str]) -> list[dict]:
         """Adiciona extras no Cookidoo e invalida a cópia em memória."""
         added = self.cookidoo.add_additional_items(names)
@@ -202,6 +244,34 @@ class ShoppingSync:
     def unmap_item(self, term: str) -> bool:
         return self.store.forget(term)
 
+    # --------------------------------------------------------- os itens
+
+    def propose_items(self) -> dict:
+        """Pede ao LLM junções para os itens da lista ainda por decidir."""
+        listing = self.shopping_list()
+        pending = [i for i in listing["items"] if i["status"] == "por_decidir"]
+        return self.normalizer.propose(pending)
+
+    def accept_proposal(self, term: str) -> dict:
+        """Aceita a junção proposta: o termo passa a ser o item."""
+        row = self.items.proposal(term)
+        if not row:
+            raise ValueError(f"não há proposta para {term!r}")
+        if row["item"] == IGNORE:
+            self.items.forget(term)
+            self.ignore_item(term)
+        else:
+            self.items.set_state(term, ACCEPTED)
+        return self._state(term)
+
+    def reject_proposal(self, term: str) -> dict:
+        self.items.set_state(term, REJECTED)
+        return self._state(term)
+
+    def unjoin_item(self, term: str) -> bool:
+        """Desfaz uma junção aceite: o termo volta a ser ele próprio."""
+        return self.items.forget(term)
+
     # ------------------------------------------------------- para o carrinho
 
     def send_to_cart(self, terms: list[str] | None = None,
@@ -219,8 +289,8 @@ class ShoppingSync:
         wanted = [
             i for i in listing["items"]
             if i["status"] == "mapeado"
-            and (terms is None or normalize(i["name"]) in
-                 {normalize(t) for t in terms})
+            and (terms is None or item_key(i["name"]) in
+                 {item_key(t) for t in terms})
         ]
 
         merged: dict[str, dict] = {}
@@ -313,11 +383,11 @@ class ShoppingSync:
         Cada linha pode representar várias entradas do Cookidoo — três receitas
         a pedir cebola são três vistos a pôr, não um.
         """
-        bought = {normalize(t) for t in bought_terms}
+        bought = {item_key(t) for t in bought_terms}
         ingredient_ids: list[str] = []
         additional_ids: list[str] = []
         for item in items:
-            if normalize(item["name"]) not in bought:
+            if item_key(item["name"]) not in bought:
                 continue
             ingredient_ids += item["ids"]["receita"]
             additional_ids += item["ids"]["extra"]
@@ -343,7 +413,7 @@ class ShoppingSync:
         return info
 
 
-def _group_by_name(entries: list[dict]) -> list[dict]:
+def _group_by_name(entries: list[dict], resolve=None) -> list[dict]:
     """Junta numa linha as entradas que são o mesmo artigo.
 
     A lista do Cookidoo repete nomes: "cebola" vem de três receitas e ainda de
@@ -357,15 +427,22 @@ def _group_by_name(entries: list[dict]) -> list[dict]:
       por marcar, ainda precisas de comprar.
     * **O nome** é o da primeira entrada, mas prefere-se um que comece por
       maiúscula: entre "cif creme" e "Cif creme", mostra-se o segundo.
+
+    Junta-se por item, não só por nome igual: "Cebolas" e "cebola" têm a
+    mesma chave, e um termo com junção aceite ("Leite vaca" é leite) vai para
+    a linha do item e mostra o nome dele. Os nomes originais ficam em `names`.
     """
+    resolve = resolve or (lambda name: name)
     groups: dict[str, dict] = {}
     for entry in entries:
-        key = normalize(entry["name"])
+        item = resolve(entry["name"])
+        key = item_key(item)
         group = groups.get(key)
         if group is None:
             group = groups[key] = {
                 "key": key,
-                "name": entry["name"],
+                "name": item,
+                "names": [],
                 "amount": "",
                 "amounts": [],
                 "count": 0,
@@ -381,8 +458,10 @@ def _group_by_name(entries: list[dict]) -> list[dict]:
             group["owned_count"] += 1
         else:
             group["owned"] = False
-        if entry["name"][:1].isupper() and not group["name"][:1].isupper():
-            group["name"] = entry["name"]
+        if item[:1].isupper() and not group["name"][:1].isupper():
+            group["name"] = item
+        if entry["name"] not in group["names"]:
+            group["names"].append(entry["name"])
         if entry["amount"] and entry["amount"] not in group["amounts"]:
             group["amounts"].append(entry["amount"])
         group["sources"][entry["source"]] = group["sources"].get(entry["source"], 0) + 1
@@ -396,6 +475,10 @@ def _group_by_name(entries: list[dict]) -> list[dict]:
         # A origem dominante decide o crachá; "receita" ganha a "extra".
         group["source"] = "receita" if group["sources"].get("receita") else "extra"
         group["id"] = group["key"]   # identidade estável para a interface
+        # Os nomes que só aqui estão por uma junção aceite ("Leite vaca" na
+        # linha do leite). Plurais e maiúsculas não contam.
+        group["aliases"] = [n for n in group["names"]
+                            if item_key(n) != group["key"]]
     return list(groups.values())
 
 

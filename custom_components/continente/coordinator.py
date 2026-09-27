@@ -6,6 +6,7 @@ executor — nunca no event loop do Home Assistant.
 from __future__ import annotations
 
 import logging
+import time
 from datetime import timedelta
 from typing import Any
 
@@ -18,12 +19,20 @@ from .const import (
     CONF_COOKIDOO_EMAIL,
     CONF_COOKIDOO_PASSWORD,
     CONF_CONTINENTE_PASSWORD,
+    CONF_OLLAMA_EMBED_MODEL,
+    CONF_OLLAMA_MODEL,
+    CONF_OLLAMA_URL,
     CONF_SCAN_MINUTES,
+    DEFAULT_OLLAMA_MODEL,
     DEFAULT_SCAN_MINUTES,
     DOMAIN,
+    ORDERS_EVERY_HOURS,
 )
 from .lib.client import ContinenteClient, ContinenteError
 from .lib.cookidoo import CookidooError
+from .lib.llm import OllamaClient
+from .lib.orders import OrderStore, sync_orders
+from .lib.suggestions import ProductItems, suggest
 from .lib.prices import PriceHistory, snapshot
 from .lib.sync import ShoppingSync
 
@@ -48,6 +57,10 @@ class ContinenteCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.client: ContinenteClient = None  # type: ignore[assignment]
         self.sync: ShoppingSync = None  # type: ignore[assignment]
         self.history: PriceHistory = None  # type: ignore[assignment]
+        self.orders: OrderStore = None  # type: ignore[assignment]
+        # `None` quando não há Ollama configurado.
+        self.llm: OllamaClient | None = None
+        self._orders_read_at = 0.0
 
     @classmethod
     async def async_create(
@@ -59,6 +72,13 @@ class ContinenteCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     def _build(self) -> None:
         """Corre no executor: aqui pode ler ficheiros à vontade."""
+        url = (self.entry.options.get(CONF_OLLAMA_URL) or "").strip()
+        if url:
+            self.llm = OllamaClient(
+                url,
+                self.entry.options.get(CONF_OLLAMA_MODEL) or DEFAULT_OLLAMA_MODEL,
+                self.entry.options.get(CONF_OLLAMA_EMBED_MODEL) or None,
+            )
         self.client = ContinenteClient(
             credentials=(
                 self.entry.data[CONF_CONTINENTE_EMAIL],
@@ -71,8 +91,10 @@ class ContinenteCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 self.entry.data.get(CONF_COOKIDOO_EMAIL) or "",
                 self.entry.data.get(CONF_COOKIDOO_PASSWORD) or "",
             ),
+            llm=self.llm,
         )
         self.history = PriceHistory()
+        self.orders = OrderStore()
 
     async def _async_update_data(self) -> dict[str, Any]:
         return await self.hass.async_add_executor_job(self._read)
@@ -93,12 +115,27 @@ class ContinenteCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             listing["erro"] = str(exc)
             _LOGGER.warning("lista do Cookidoo indisponível: %s", exc)
 
+        # As encomendas não justificam uma ida ao site a cada leitura.
+        if time.monotonic() - self._orders_read_at > ORDERS_EVERY_HOURS * 3600:
+            try:
+                self._sync_orders()
+            except Exception as exc:  # noqa: BLE001 - o resto ainda serve
+                _LOGGER.warning("encomendas indisponíveis: %s", exc)
+
         return {
             "cart": cart,
             "list": listing,
             "tracked": self.history.tracked(),
             "prices": self.history.stats(),
+            "orders": self.orders.stats(),
         }
+
+    def _sync_orders(self, full: bool = False) -> dict:
+        result = sync_orders(self.client, self.orders, full=full)
+        self._orders_read_at = time.monotonic()
+        for problem in result.get("problems", []):
+            _LOGGER.warning("encomenda: %s", problem)
+        return result
 
     # ------------------------------------------------------------- ações
 
@@ -127,6 +164,33 @@ class ContinenteCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         result = await self.hass.async_add_executor_job(self.client.empty_cart)
         await self.async_request_refresh()
         return result
+
+    async def async_sync_orders(self, full: bool = False) -> dict:
+        result = await self.hass.async_add_executor_job(
+            lambda: self._sync_orders(full=full))
+        await self.async_request_refresh()
+        return result
+
+    def suggestions(self) -> dict:
+        """Corre no executor: o que costumas comprar e ainda não vai."""
+        try:
+            listing = self.sync.shopping_list()
+        except CookidooError:
+            listing = None
+        cart = (self.data or {}).get("cart")
+        return suggest(self.orders, ProductItems(self.sync.store, self.llm),
+                       listing, cart, self.history)
+
+    def add_suggestion(self, item: str, pid: str, product: str) -> dict:
+        """Põe o item na lista do Cookidoo, já com o produto escolhido.
+
+        Se o item ainda não tinha produto, fica com o que vinha nas
+        encomendas — assim vai direto para o carrinho no próximo envio.
+        """
+        added = self.sync.add_additional_items([item])
+        if not self.sync.store.get(item):
+            self.sync.map_item(item, pid, product)
+        return {"added": added, "item": item}
 
     async def async_snapshot_prices(self) -> dict:
         def work() -> dict:
