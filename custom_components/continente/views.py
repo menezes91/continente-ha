@@ -23,6 +23,7 @@ from .lib.cookidoo import CookidooError
 
 _LOGGER = logging.getLogger(__name__)
 PANEL_DIR = Path(__file__).parent / "panel"
+_VIEWS_REGISTERED = f"{DOMAIN}_views_registered"
 
 
 def _coordinator(hass: HomeAssistant):
@@ -304,5 +305,14 @@ ALL_VIEWS = [
 
 
 def register_views(hass: HomeAssistant) -> None:
+    """Regista as rotas uma vez por processo do Home Assistant.
+
+    As views HTTP não são removidas quando uma config entry é recarregada.
+    Tentar registá-las de novo pode abortar o setup da integração — e deixar o
+    painel custom sem o módulo JavaScript que o browser pede.
+    """
+    if hass.data.get(_VIEWS_REGISTERED):
+        return
     for view in ALL_VIEWS:
         hass.http.register_view(view())
+    hass.data[_VIEWS_REGISTERED] = True

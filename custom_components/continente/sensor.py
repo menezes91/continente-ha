@@ -142,7 +142,6 @@ class ProductPriceSensor(_Base):
 
     _attr_native_unit_of_measurement = "EUR"
     _attr_device_class = SensorDeviceClass.MONETARY
-    _attr_state_class = SensorStateClass.MEASUREMENT
     _attr_icon = "mdi:tag-outline"
 
     def __init__(self, coordinator: ContinenteCoordinator, pid: str,
