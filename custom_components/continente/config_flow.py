@@ -1,6 +1,8 @@
 """Configuração pela interface: credenciais do Continente e do Cookidoo."""
 from __future__ import annotations
 
+import tempfile
+from pathlib import Path
 from typing import Any
 
 import voluptuous as vol
@@ -153,13 +155,19 @@ def _check_credentials(data_dir: str, user_input: dict[str, Any]) -> str | None:
 
     from .lib.cookidoo import CookidooClient, CookidooError
 
+    # Um cliente só para validar: não guarda o token, para não pisar o da
+    # integração que já está a correr.
+    client = CookidooClient(
+        user_input[CONF_COOKIDOO_EMAIL],
+        user_input[CONF_COOKIDOO_PASSWORD],
+        token_file=Path(tempfile.gettempdir()) / "continente_cookidoo_validar.json",
+    )
     try:
-        CookidooClient(
-            user_input[CONF_COOKIDOO_EMAIL],
-            user_input[CONF_COOKIDOO_PASSWORD],
-        ).shopping_list()
+        client.shopping_list()
     except CookidooError:
         return "invalid_cookidoo"
     except Exception:  # noqa: BLE001
         return "cannot_connect"
+    finally:
+        client.close()
     return None

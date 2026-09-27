@@ -192,9 +192,12 @@ class ContinenteClient:
         total: int | None = None
         page_size = 36  # o site pagina de 36 em 36
 
-        while len(results) < limit:
+        # Contam-se páginas, não resultados: o site pede-se de 36 em 36 mas às
+        # vezes devolve 35, e contar resultados ia buscar uma página inteira
+        # (um megabyte) por causa de um produto.
+        for page_no in range(math.ceil(limit / page_size)):
             r = self._get("Search-ShowAjax", q=query,
-                          start=start + len(results), sz=page_size)
+                          start=start + page_no * page_size, sz=page_size)
             if total is None:
                 total = parsing.total_count(r.text)
             page = parsing.parse_products(r.text)

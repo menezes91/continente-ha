@@ -63,7 +63,8 @@ def item_key(text: str) -> str:
 
 
 def _tokens(text: str) -> set[str]:
-    return {t for t in normalize(text).split() if t and t not in _STOPWORDS}
+    # No singular: "iogurtes" tem de bater com "Iogurte Grego".
+    return {_singular(t) for t in normalize(text).split() if t and t not in _STOPWORDS}
 
 
 def similarity(query: str, candidate: str) -> float:
@@ -312,10 +313,13 @@ class Matcher:
     """Propõe produtos do Continente para um nome vindo do Cookidoo."""
 
     def __init__(self, client, store: MappingStore | None = None,
-                 known: list[dict] | None = None):
+                 known: list[dict] | None = None, history=None):
         self.client = client
         self.store = store or MappingStore()
         self.known = known if known is not None else load_known_products()
+        # Os produtos das encomendas (`OrderStore.products`), lidos a cada
+        # pedido: chegam encomendas novas sem reiniciar nada.
+        self.history = history
 
     def resolve(self, term: str, limit: int = 6) -> dict:
         """Resolve um item da lista.
@@ -344,10 +348,11 @@ class Matcher:
     def candidates(self, term: str, limit: int = 6) -> list[dict]:
         """Hipóteses ordenadas: primeiro o que já compras, depois a pesquisa."""
         scored: dict[str, dict] = {}
+        bought = self._bought()
 
-        for product in self.known:
+        for product in [*self.known, *bought.values()]:
             score = similarity(term, product["name"])
-            if score >= 0.5:
+            if score >= 0.5 and score > scored.get(product["pid"], {}).get("score", 0):
                 scored[product["pid"]] = {**product, "score": score}
 
         try:
@@ -361,19 +366,38 @@ class Matcher:
             if pid in scored:
                 # Já veio do CSV: fica com a melhor pontuação e ganha o preço.
                 scored[pid]["score"] = max(scored[pid]["score"], score)
-                scored[pid].setdefault("image", product.get("image"))
-                if scored[pid].get("price") is None:
-                    scored[pid]["price"] = product.get("price")
+                # O que vem da pesquisa é o estado de hoje: foto, preço, stock.
+                scored[pid] = {**product, **{k: v for k, v in scored[pid].items()
+                                             if k in ("score", "origin", "vezes")}}
                 continue
-            if score >= 0.3:
+            if pid in bought:
+                scored[pid] = {**product, "score": score, "origin": "já compras",
+                               "vezes": bought[pid]["vezes"]}
+            elif score >= 0.3:
                 scored[pid] = {**product, "score": score, "origin": "pesquisa"}
 
         # Já comprares um produto é um bónus, não uma prioridade absoluta: sem
         # isto, "papel alumínio" propunha o papel higiénico do CSV à frente do
-        # papel de alumínio que a pesquisa encontrou.
-        ordered = sorted(
-            scored.values(),
-            key=lambda p: p["score"] + (KNOWN_BONUS if p.get("origin") == "já compras" else 0),
-            reverse=True,
-        )
+        # papel de alumínio que a pesquisa encontrou. Um produto que a pesquisa
+        # também devolve para este termo é o mesmo tipo de coisa, e fica à frente.
+        def rank(p):
+            if p.get("origin") != "já compras":
+                return p["score"]
+            return p["score"] + KNOWN_BONUS + min(p.get("vezes") or 0, 10) * 0.01
+
+        ordered = sorted(scored.values(), key=rank, reverse=True)
         return ordered[:limit]
+
+    def _bought(self) -> dict[str, dict]:
+        """`pid -> produto` de tudo o que já veio numa encomenda."""
+        if self.history is None:
+            return {}
+        try:
+            products = self.history()
+        except Exception:  # noqa: BLE001 - sem histórico ainda há a pesquisa
+            return {}
+        return {p["pid"]: {"pid": p["pid"], "name": p["nome"], "url": p.get("url"),
+                           "category": p.get("categoria"),
+                           "price": p.get("ultimo_preco_unitario"),
+                           "origin": "já compras", "vezes": p["vezes"]}
+                for p in products if p.get("nome")}

@@ -1,6 +1,7 @@
 """Espelho entre a lista de compras do Cookidoo e o carrinho do Continente."""
 from __future__ import annotations
 
+import time
 from concurrent.futures import ThreadPoolExecutor
 
 from . import assistant
@@ -16,6 +17,10 @@ from .mapping import (
     load_known_products,
 )
 
+# Quanto tempo vale um preço lido do site. Os preços mudam de dia para dia,
+# não de minuto para minuto — e cada leitura são duas páginas do continente.pt.
+PRICE_TTL = 30 * 60
+
 
 class ShoppingSync:
     """Junta as três peças: a lista, as correspondências e o carrinho."""
@@ -24,7 +29,7 @@ class ShoppingSync:
                  cookidoo: CookidooClient | None = None,
                  store: MappingStore | None = None,
                  cookidoo_credentials: tuple[str, str] | None = None,
-                 llm=None):
+                 llm=None, orders=None):
         self.continente = continente or ContinenteClient()
         self._cookidoo = cookidoo
         self._cookidoo_credentials = cookidoo_credentials
@@ -34,12 +39,14 @@ class ShoppingSync:
         self.store = store or MappingStore(resolver=self.items.resolve)
         self.normalizer = Normalizer(self.items, self.store, llm)
         self.matcher = Matcher(self.continente, self.store,
-                               load_known_products())
+                               load_known_products(),
+                               history=orders.products if orders else None)
         # A lista do Cookidoo custa um login e três pedidos. As decisões de
         # mapeamento não a alteram, por isso guarda-se até pedires outra.
         self._cached_list: dict | None = None
-        # Preços dos candidatos, para não voltar ao site a cada comparação.
-        self._price_cache: dict[str, dict] = {}
+        # Preços dos candidatos, para não voltar ao site a cada comparação:
+        # pid -> (quando, info).
+        self._price_cache: dict[str, tuple[float, dict]] = {}
 
     @property
     def cookidoo(self) -> CookidooClient:
@@ -63,7 +70,6 @@ class ShoppingSync:
         """
         if refresh or self._cached_list is None:
             self._cached_list = self.cookidoo.shopping_list()
-            self._price_cache.clear()   # preços mudam; recarregar relê-os
         raw = self._cached_list
 
         items = [
@@ -129,8 +135,9 @@ class ShoppingSync:
 
     def _price_of(self, pid: str) -> dict:
         """Preço atual de um produto, guardado enquanto a app corre."""
-        if pid in self._price_cache:
-            return self._price_cache[pid]
+        cached = self._price_cache.get(pid)
+        if cached and time.monotonic() - cached[0] < PRICE_TTL:
+            return cached[1]
         try:
             p = self.continente.product(pid)
             info = {
@@ -142,7 +149,7 @@ class ShoppingSync:
         except Exception:
             info = {"price": None, "price_per_unit": None,
                     "out_of_stock": True, "nome_continente": ""}
-        self._price_cache[pid] = info
+        self._price_cache[pid] = (time.monotonic(), info)
         return info
 
     # ---------------------------------------------------------- as hipóteses
@@ -171,9 +178,14 @@ class ShoppingSync:
     def search(self, query: str, limit: int = 100, start: int = 0) -> dict:
         """Pesquisa livre, para quando nenhuma hipótese serve."""
         found = self.continente.search(query, limit=limit, start=start)
-        return {**found, "results": [
-            {**p, "origin": "pesquisa", "score": None}
-            for p in found["results"]]}
+        # O que já compraste vem primeiro, pela ordem da pesquisa.
+        bought = self.matcher._bought()
+        results = [
+            {**p, "origin": "já compras", "vezes": bought[p["pid"]]["vezes"], "score": None}
+            if p["pid"] in bought else {**p, "origin": "pesquisa", "score": None}
+            for p in found["results"]]
+        results.sort(key=lambda p: p["origin"] != "já compras")
+        return {**found, "results": results}
 
     # ------------------------------------------------------- as decisões
 
@@ -227,10 +239,42 @@ class ShoppingSync:
         return parsed
 
     def add_additional_items(self, names: list[str]) -> list[dict]:
-        """Adiciona extras no Cookidoo e invalida a cópia em memória."""
+        """Adiciona extras no Cookidoo e à cópia em memória.
+
+        Reler a lista inteira só para ver o que acabou de entrar fazia o botão
+        de adicionar demorar o dobro. O Cookidoo devolve os itens criados, com
+        o id, e é isso que se junta à cópia.
+        """
         added = self.cookidoo.add_additional_items(names)
-        self._cached_list = None
+        if self._cached_list is not None:
+            self._cached_list["additional"] += [
+                {**a, "amount": "", "recipes": []} for a in added]
         return added
+
+    def remove_item(self, term: str) -> dict:
+        """Tira um item da lista por comprar.
+
+        Os extras apagam-se do Cookidoo. Os ingredientes de receita não se
+        apagam um a um — só tirando a receita inteira —, por isso passam a
+        "Itens que tem", que é o mesmo que riscar da lista. O produto escolhido
+        para o item fica guardado para a próxima vez.
+        """
+        key = item_key(self.items.resolve(term))
+        group = next((g for g in self.shopping_list()["items"]
+                      if g["key"] == key), None)
+        if group is None:
+            raise ValueError(f"{term!r} não está na lista")
+        extra, recipe = group["ids"]["extra"], group["ids"]["receita"]
+        self.cookidoo.remove_additional_items(extra)
+        if recipe:
+            self.cookidoo.mark_owned(recipe, [])
+        raw = self._cached_list
+        if raw is not None:
+            raw["additional"] = [a for a in raw["additional"] if a["id"] not in extra]
+            for i in raw["ingredients"]:
+                if i["id"] in recipe:
+                    i["owned"] = True
+        return {"apagados": len(extra), "riscados": len(recipe)}
 
     def unmap_option(self, term: str, pid: str) -> bool:
         return self.store.remove(term, pid)
@@ -397,8 +441,12 @@ class ShoppingSync:
             self.cookidoo.mark_owned(ingredient_ids, additional_ids)
         except CookidooError:
             return 0
-        # A lista em cache deixou de refletir o Cookidoo.
-        self._cached_list = None
+        # O que o Cookidoo passou a ter, sem o reler.
+        done = set(ingredient_ids) | set(additional_ids)
+        raw = self._cached_list or {"ingredients": [], "additional": []}
+        for entry in raw["ingredients"] + raw["additional"]:
+            if entry["id"] in done:
+                entry["owned"] = True
         return len(ingredient_ids) + len(additional_ids)
 
     def status(self) -> dict:

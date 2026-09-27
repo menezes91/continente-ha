@@ -116,7 +116,7 @@ meus_produtos_continente.csv   produtos que já compras
 precos.db                      histórico de preços
 encomendas.db                  histórico de encomendas
 llm.db                         respostas do Ollama já dadas, para não repetir
-cookidoo_cookies.pickle        sessão do Cookidoo
+cookidoo_token.json            token OAuth do Cookidoo
 ```
 
 Fica fora da integração de propósito, para sobreviver a atualizações. Se vens

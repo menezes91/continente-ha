@@ -85,6 +85,7 @@ class ContinenteCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 self.entry.data[CONF_CONTINENTE_PASSWORD],
             )
         )
+        self.orders = OrderStore()
         self.sync = ShoppingSync(
             self.client,
             cookidoo_credentials=(
@@ -92,9 +93,9 @@ class ContinenteCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 self.entry.data.get(CONF_COOKIDOO_PASSWORD) or "",
             ),
             llm=self.llm,
+            orders=self.orders,
         )
         self.history = PriceHistory()
-        self.orders = OrderStore()
 
     async def _async_update_data(self) -> dict[str, Any]:
         return await self.hass.async_add_executor_job(self._read)

@@ -589,22 +589,29 @@ const willBuy = it => it.status === 'mapeado' && !it.owned;
 let SHOW_IGNORED = false;
 const visible = it => !it.owned && (SHOW_IGNORED || it.status !== 'ignorado');
 
-async function load(refresh = false) {
-  say('');
-  $('#list').innerHTML = `<div class="empty"><span class="spin"></span> ${
-    refresh ? 'A ler a lista do Cookidoo…' : 'A carregar…'}</div>`;
+/* `quiet`: a atualização de fundo não apaga a lista nem as mensagens — só a
+   troca quando chega a nova. */
+async function load(refresh = false, quiet = false) {
+  if (!quiet) {
+    say('');
+    $('#list').innerHTML = `<div class="empty"><span class="spin"></span> ${
+      refresh ? 'A ler a lista do Cookidoo…' : 'A carregar…'}</div>`;
+  }
   try {
     const data = await api('/sync/list' + (refresh ? '?refresh=true' : ''));
     ITEMS = data.items;
     $('#known-items').innerHTML = [...new Set(ITEMS.map(i => i.name))]
       .sort((a, b) => a.localeCompare(b, 'pt')).map(name =>
         `<option value="${esc(name)}"></option>`).join('');
+    // Com um painel de escolha aberto, redesenhar fechava-o a meio.
+    if (quiet && OPEN) return;
     render();
     prefetch();
     loadSparks();
     propose();
     loadSuggestions();
   } catch (e) {
+    if (quiet) return;
     $('#list').innerHTML = '';
     say(`Não consegui ler a lista: ${esc(e.message)}`, 'err');
   }
@@ -767,7 +774,10 @@ function wire() {
     b.onclick = () => {
       const it = byId(b.dataset.qty);
       const current = Number(it.mapped?.quantidade ?? 1);
-      setQty(it.name, Math.max(.1, Math.round((current + Number(b.dataset.qtyStep)) * 10) / 10));
+      const next = current + Number(b.dataset.qtyStep);
+      // Abaixo de um já não é quantidade: é não querer — tira-se da lista.
+      if (next < 1) removeItem(it.name);
+      else setQty(it.name, Math.round(next * 10) / 10);
     });
   document.querySelectorAll('[data-product]').forEach(b =>
     b.onclick = () => openProduct({ pid: b.dataset.product, name: b.dataset.productName }));
@@ -776,6 +786,19 @@ function wire() {
 }
 
 /* ---- decisões: mudam o estado em memória, sem reler o Cookidoo ---------- */
+
+async function removeItem(term) {
+  if (!confirm(`Tirar “${term}” da lista?`)) return;
+  try {
+    await api('/sync/item?term=' + encodeURIComponent(term), { method: 'DELETE' });
+    const key = norm(term);
+    ITEMS = ITEMS.filter(i => norm(i.name) !== key);
+    OPEN = null;
+    hideTip();
+    render();
+    say(`<b>${esc(term)}</b> saiu da lista.`, 'ok');
+  } catch (e) { say(esc(e.message), 'err'); }
+}
 
 async function ignore(term) {
   try {
@@ -1002,6 +1025,7 @@ function renderPanel(id) {
   panel.querySelector('[data-save-selection]').onclick = () => saveSelection(id);
   panel.querySelector('[data-ignore-in]')?.addEventListener('click', () => { OPEN = null; ignore(term); });
   panel.querySelector('[data-forget-in]')?.addEventListener('click', () => { OPEN = null; forget(term); });
+  panel.querySelector('[data-remove-in]')?.addEventListener('click', () => removeItem(term));
   panel.querySelector('[data-more]')?.addEventListener('click', () => searchMore(id));
 
   const input = panel.querySelector('.searchbar input');
@@ -1009,7 +1033,7 @@ function renderPanel(id) {
     if (!input.value.trim()) return;
     panel.querySelector('.cands').innerHTML = '<span class="spin"></span>';
     try {
-      const r = await api('/sync/search?q=' + encodeURIComponent(input.value) + '&limit=100');
+      const r = await api('/sync/search?q=' + encodeURIComponent(input.value) + '&limit=36');
       CANDS[term] = r.results;
       SEARCHES[term] = { query: input.value.trim(), total: r.total || r.results.length };
     } catch (e) { CANDS[term] = null; }
@@ -1094,7 +1118,8 @@ function candsHtml(list, accepted = [], id) {
       ${c.image ? `<img src="${esc(c.image)}" alt="" loading="lazy">` : '<img alt="">'}
       <span class="t">${esc(c.name)}<br><small>${esc(c.pid)}${
         c.category ? ' · ' + esc(c.category) : ''}${c.price_per_unit ? ' · ' + esc(c.price_per_unit) : ''}</small></span>
-      ${c.origin === 'já compras' ? '<span class="tag">já compras</span>' : ''}
+      ${c.origin === 'já compras' ? `<span class="tag" title="vezes que veio nas tuas encomendas">${
+        c.vezes ? `compraste ${c.vezes}×` : 'já compras'}</span>` : ''}
       <span class="price">${money(c.price)}</span>
       <button class="cand-detail" type="button" data-open-product='${esc(JSON.stringify(c))}'>ver</button>
     </label>`;
@@ -1104,7 +1129,7 @@ function candsHtml(list, accepted = [], id) {
     : 'Escolhe um ou mais produtos.';
   return `<div class="cands">${rows || '<span class="muted">Nada encontrado. Procura por outro termo:</span>'}</div>
     <div class="choice-actions"><small>${label}</small>
-      <span class="acts">${(byId(id) || {}).status === 'por_decidir'
+      <span class="acts"><button data-remove-in title="Apaga da lista do Cookidoo; a escolha de produto fica guardada">Tirar da lista</button>${(byId(id) || {}).status === 'por_decidir'
         ? '<button data-ignore-in title="Nunca mandar isto para o carrinho">Não comprar</button>'
         : '<button data-forget-in title="Volta a ficar por decidir">Esquecer escolha</button>'}
       <button class="primary" data-save-selection ${selected.size ? '' : 'disabled'}>Guardar seleção</button></span></div>${
@@ -1116,7 +1141,7 @@ async function searchMore(id) {
   if (!search) return;
   try {
     const r = await api('/sync/search?q=' + encodeURIComponent(search.query) +
-      '&limit=100&start=' + (CANDS[it.name] || []).length);
+      '&limit=36&start=' + (CANDS[it.name] || []).length);
     const known = new Set((CANDS[it.name] || []).map(c => c.pid));
     CANDS[it.name] = [...(CANDS[it.name] || []), ...r.results.filter(c => !known.has(c.pid))];
     search.total = r.total || search.total;
@@ -1398,7 +1423,7 @@ function renderPreview() {
 /* A primeira abertura aproveita a cópia em memória do backend; depois,
    enquanto o painel está visível, atualiza a origem sem pedir intervenção. */
 setInterval(() => {
-  if (!document.hidden) load(true);
+  if (!document.hidden) load(true, true);
 }, AUTO_REFRESH_MS);
 
 $('#send').onclick = async () => {

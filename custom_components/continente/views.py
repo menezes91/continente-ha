@@ -126,6 +126,20 @@ class AdditionalItemsView(HomeAssistantView):
             "items": c.sync.add_additional_items(body.get("names") or [])})
 
 
+class ItemView(HomeAssistantView):
+    """Tirar um item da lista por comprar (ver `ShoppingSync.remove_item`)."""
+
+    url = f"{API_BASE}/sync/item"
+    name = "api:continente:item"
+    requires_auth = False
+
+    async def delete(self, request: web.Request) -> web.Response:
+        hass = request.app["hass"]
+        c = _coordinator(hass)
+        term = request.query["term"]
+        return await _run(hass, c.sync.remove_item, term)
+
+
 class ParseRequestView(HomeAssistantView):
     """Texto livre -> itens para confirmar. Não escreve nada no Cookidoo."""
 
@@ -404,6 +418,7 @@ class OrderView(HomeAssistantView):
 
 ALL_VIEWS = [
     PanelPageView, ListView, CandidatesView, SearchView, AdditionalItemsView,
+    ItemView,
     MapView, MapManyView,
     MapOptionView, BestView, QuantityView, IgnoreView, SendView,
     CartView, ProductView, PricesTrackedView, PricesSnapshotView,

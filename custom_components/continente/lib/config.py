@@ -33,13 +33,13 @@ KNOWN_PRODUCTS_FILE = DATA_DIR / "meus_produtos_continente.csv"
 PRICES_FILE = DATA_DIR / "precos.db"
 ORDERS_FILE = DATA_DIR / "encomendas.db"
 LLM_CACHE_FILE = DATA_DIR / "llm.db"
-COOKIDOO_COOKIES = DATA_DIR / "cookidoo_cookies.pickle"
+COOKIDOO_TOKEN = DATA_DIR / "cookidoo_token.json"
 
 
 def set_data_dir(path) -> None:
     """Define onde ficam os dados persistentes (`config/continente/`)."""
     global DATA_DIR, SESSION_FILE, MAPPING_FILE, ITEMS_FILE, KNOWN_PRODUCTS_FILE
-    global PRICES_FILE, ORDERS_FILE, LLM_CACHE_FILE, COOKIDOO_COOKIES
+    global PRICES_FILE, ORDERS_FILE, LLM_CACHE_FILE, COOKIDOO_TOKEN
 
     DATA_DIR = Path(path)
     DATA_DIR.mkdir(parents=True, exist_ok=True)
@@ -50,7 +50,7 @@ def set_data_dir(path) -> None:
     PRICES_FILE = DATA_DIR / "precos.db"
     ORDERS_FILE = DATA_DIR / "encomendas.db"
     LLM_CACHE_FILE = DATA_DIR / "llm.db"
-    COOKIDOO_COOKIES = DATA_DIR / "cookidoo_cookies.pickle"
+    COOKIDOO_TOKEN = DATA_DIR / "cookidoo_token.json"
 
 
 # Cookies que transportam a identidade/sessão SFCC. Só estes são exportados.

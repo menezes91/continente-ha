@@ -9,5 +9,7 @@ mapeamento_cookidoo.csv
 meus_produtos_continente.csv
 precos.db
 cookidoo_cookies.pickle
+cookidoo_token.json
 _v/
 _verifica/
+.venv/
