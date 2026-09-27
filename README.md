@@ -98,6 +98,26 @@ compraste duas vezes há meses e nunca mais não aparece. **Adicionar** põe-no
 na lista do Cookidoo já com o produto, e vai direto para o carrinho no próximo
 envio. Sem Ollama as sugestões funcionam, mas cada produto conta sozinho.
 
+**Ajuda a escolher.** Ao abrir um item, o LLM vê as hipóteses (ou o que
+pesquisaste) e:
+
+- diz primeiro o que o item pede — "natas" de um bacalhau com natas são natas
+  para culinária, as de uma mousse são para bater;
+- propõe até três produtos, com a razão, e deixa-os já marcados num item por
+  decidir — só gravas se carregares em **Guardar seleção**;
+- arruma a lista por tipo ("grego natural", "com sabor"…) e recolhe o que não é
+  o item (sopa de cebola na pesquisa de cebola) num "N sem relação" que se abre
+  com um clique.
+
+Pesa o que já compras, e um perfil tirado das encomendas (marca própria ou de
+fabricante, marcas preferidas por categoria) — as contas são em Python, o
+modelo só as resume. Passa o rato na caixa da sugestão para o ver.
+
+**Substituto.** Se nenhum dos produtos aceites entra no carrinho (esgotado), o
+envio pesquisa o item e o LLM escolhe o equivalente mais parecido: mesmo tipo e
+variedade, a marca pode mudar. O relatório do envio diz qual e porquê, e o
+mapeamento não muda.
+
 Testado com `qwen3.6` (35B MoE) numa RTX 3090: ~1 s por termo. Uma lista nova
 de 150 termos leva um par de minutos da primeira vez; depois as respostas vêm
 da cache.

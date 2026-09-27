@@ -178,6 +178,15 @@
   .add-item input { flex: 1; min-width: 0; font: inherit; padding: 9px 11px;
                     border: 1px solid var(--line); border-radius: 8px;
                     background: var(--card); color: var(--ink); }
+  .ai-box { border: 1px solid var(--line); border-left: 3px solid var(--ok);
+            background: var(--ok-bg); border-radius: var(--radius);
+            padding: 9px 12px; margin-bottom: 10px; font-size: 14px; }
+  .ai-box ol { margin: 6px 0 0; padding-left: 20px; }
+  .ai-box li { margin: 2px 0; }
+  .ai-why { color: var(--ok) !important; }
+  .grp { font-size: 12px; font-weight: 600; text-transform: uppercase;
+         letter-spacing: .04em; color: var(--muted); margin: 8px 0 0; }
+  .ai-fora summary { cursor: pointer; font-size: 13px; color: var(--muted); margin: 6px 0; }
   .choice-actions { display: flex; justify-content: space-between; align-items: center;
                     gap: 10px; margin-top: 12px; }
   .choice-actions small { color: var(--muted); }
@@ -988,7 +997,12 @@ async function toggle(id) {
   document.querySelectorAll('.panel').forEach(p => p.remove());
   if (open) { OPEN = null; return; }
   OPEN = id;
+  TOUCHED.delete(id);
   SELECTED.set(id, new Set((it.options || []).map(o => o.pid)));
+  // Uma sugestão já dada volta a ser aplicada ao reabrir.
+  const prev = AI[term];
+  if (prev && prev.preselected && it.status === 'por_decidir')
+    SELECTED.set(id, new Set(prev.escolhas.map(e => e.pid)));
   card.insertAdjacentHTML('beforeend',
     '<div class="panel"><span class="spin"></span> a procurar…</div>');
   if (!CANDS[term]) {
@@ -1012,8 +1026,10 @@ function renderPanel(id) {
   if (!panel) return;
   ensureDetails(it.options || [], CANDS[term] || [], id);
   panel.innerHTML = candsHtml(CANDS[term] || [], it.options || [], id) + searchHtml();
+  analyse(id);
   panel.querySelectorAll('[data-select]').forEach(box => {
     box.onchange = () => {
+      TOUCHED.add(id);
       const selected = SELECTED.get(id) || new Set();
       box.checked ? selected.add(box.value) : selected.delete(box.value);
       SELECTED.set(id, selected);
@@ -1101,39 +1117,133 @@ const searchHtml = () => `<div class="searchbar">
   </div>`;
 
 /* Seleção em lote: decidir é assinalar todos os produtos aceitáveis e gravar
-   uma vez. Os aceites antigos que não aparecem na pesquisa mantêm-se visíveis. */
+   uma vez. Os aceites antigos que não aparecem na pesquisa mantêm-se visíveis.
+
+   Com Ollama, a IA olha para as mesmas hipóteses (ver `analyse`): marca as
+   que escolheria, com a razão, arruma-as por tipo e esconde as que não são o
+   item. Só propõe — gravar continua a ser o "Guardar seleção". */
 function candsHtml(list, accepted = [], id) {
+  const it = byId(id) || {};
   const selected = SELECTED.get(id) || new Set();
-  const search = SEARCHES[byId(id)?.name];
+  const search = SEARCHES[it.name];
+  const ai = aiFor(it.name, list);
+  const why = new Map((ai && ai.escolhas || []).map(e => [e.pid, e.razao]));
   const extra = accepted.filter(o => !list.some(c => c.pid === o.pid)).map(o => {
     const d = DETAILS[o.pid] || {};
     return { pid: o.pid, name: d.name || o.nome_continente || o.pid,
       price: d.price, image: d.image, brand: d.brand, saved: true };
   });
-  const rows = [...list, ...extra].map(c => {
+  const row = c => {
     const choice = JSON.stringify({ pid: c.pid, name: c.name });
+    const reason = why.get(c.pid);
     return `<label class="cand ${selected.has(c.pid) ? 'on' : ''}">
       <input class="cand-check" type="checkbox" value="${esc(c.pid)}"
              data-select data-choice='${esc(choice)}' ${selected.has(c.pid) ? 'checked' : ''}>
       ${c.image ? `<img src="${esc(c.image)}" alt="" loading="lazy">` : '<img alt="">'}
       <span class="t">${esc(c.name)}<br><small>${esc(c.pid)}${
-        c.category ? ' · ' + esc(c.category) : ''}${c.price_per_unit ? ' · ' + esc(c.price_per_unit) : ''}</small></span>
+        c.category ? ' · ' + esc(c.category) : ''}${c.price_per_unit ? ' · ' + esc(c.price_per_unit) : ''}</small>${
+        reason ? `<br><small class="ai-why">✨ ${esc(reason)}</small>` : ''}</span>
       ${c.origin === 'já compras' ? `<span class="tag" title="vezes que veio nas tuas encomendas">${
         c.vezes ? `compraste ${c.vezes}×` : 'já compras'}</span>` : ''}
       <span class="price">${money(c.price)}</span>
       <button class="cand-detail" type="button" data-open-product='${esc(JSON.stringify(c))}'>ver</button>
     </label>`;
-  }).join('');
+  };
+
+  let body;
+  if (ai && ai.status === 'done') {
+    const byPid = new Map(list.map(c => [c.pid, c]));
+    const out = new Set(ai.fora);
+    const placed = new Set();
+    const section = (title, items) => items.length
+      ? `<div class="grp">${esc(title)} <span class="muted">· ${items.length}</span></div>${items.map(row).join('')}` : '';
+    const groups = ai.grupos.length >= 2 ? ai.grupos : [];
+    const grouped = groups.map(g => {
+      const items = g.pids.filter(p => byPid.has(p) && !placed.has(p)).map(p => byPid.get(p));
+      items.forEach(c => placed.add(c.pid));
+      return section(g.nome, items);
+    }).join('');
+    const rest = list.filter(c => !placed.has(c.pid) && !out.has(c.pid));
+    const hidden = list.filter(c => out.has(c.pid));
+    body = extra.map(row).join('') + grouped
+      + (groups.length ? section('outros', rest) : rest.map(row).join(''))
+      + (hidden.length ? `<details class="ai-fora"><summary>${hidden.length} sem relação com “${
+          esc(it.name)}”</summary><div class="cands">${hidden.map(row).join('')}</div></details>` : '');
+  } else {
+    body = [...list, ...extra].map(row).join('');
+  }
+
   const label = selected.size
     ? `${selected.size} produto${selected.size === 1 ? '' : 's'} selecionado${selected.size === 1 ? '' : 's'}`
     : 'Escolhe um ou mais produtos.';
-  return `<div class="cands">${rows || '<span class="muted">Nada encontrado. Procura por outro termo:</span>'}</div>
+  return `${aiBoxHtml(ai, it, list)}<div class="cands">${body || '<span class="muted">Nada encontrado. Procura por outro termo:</span>'}</div>
     <div class="choice-actions"><small>${label}</small>
-      <span class="acts"><button data-remove-in title="Apaga da lista do Cookidoo; a escolha de produto fica guardada">Tirar da lista</button>${(byId(id) || {}).status === 'por_decidir'
+      <span class="acts"><button data-remove-in title="Apaga da lista do Cookidoo; a escolha de produto fica guardada">Tirar da lista</button>${it.status === 'por_decidir'
         ? '<button data-ignore-in title="Nunca mandar isto para o carrinho">Não comprar</button>'
         : '<button data-forget-in title="Volta a ficar por decidir">Esquecer escolha</button>'}
       <button class="primary" data-save-selection ${selected.size ? '' : 'disabled'}>Guardar seleção</button></span></div>${
       search && list.length < search.total ? `<button data-more>Mostrar mais (${list.length} de ${search.total})</button>` : ''}`;
+}
+
+/* ---- a IA a ajudar a escolher ------------------------------------------ */
+
+const AI = {};             // termo -> { sig, status: loading|done|off|error, ... }
+const TOUCHED = new Set(); // painéis onde já mexeste: a IA não mexe na seleção
+let PROFILE = null;
+
+const aiSig = list => list.slice(0, 40).map(c => c.pid).join(',');
+/* A análise só vale para a lista que analisou: outra pesquisa, outra análise. */
+const aiFor = (term, list) => {
+  const a = AI[term];
+  return a && a.sig === aiSig(list) ? a : null;
+};
+
+function aiBoxHtml(ai, it, list) {
+  if (!ai || ai.status === 'off') return '';
+  if (ai.status === 'loading')
+    return '<div class="ai-box"><span class="spin"></span> a IA está a ver as opções…</div>';
+  if (ai.status === 'error')
+    return `<div class="ai-box muted">A IA não conseguiu ajudar desta vez${ai.erro ? ': ' + esc(ai.erro) : ''}.</div>`;
+  const tip = PROFILE && PROFILE.frases.length
+    ? ` title="${esc('O que a IA sabe dos teus gostos:\n' + PROFILE.frases.join('\n'))}"` : '';
+  if (!ai.escolhas.length)
+    return `<div class="ai-box"${tip}>✨ Nenhuma destas parece servir para <b>${esc(it.name)}</b>. Experimenta outra pesquisa.</div>`;
+  const byPid = new Map(list.map(c => [c.pid, c]));
+  const marked = ai.preselected && it.status === 'por_decidir';
+  return `<div class="ai-box"${tip}>✨ <b>Sugestão</b>${
+    marked ? ' <span class="muted">— já marcada; confirma em Guardar seleção</span>' : ''}
+    <ol>${ai.escolhas.map(e => `<li><b>${esc((byPid.get(e.pid) || {}).name || e.pid)}</b>${
+      e.razao ? ' <span class="muted">— ' + esc(e.razao) + '</span>' : ''}</li>`).join('')}</ol></div>`;
+}
+
+async function analyse(id) {
+  const it = byId(id);
+  if (!it) return;
+  const term = it.name, list = CANDS[term] || [];
+  const sig = aiSig(list);
+  if (!list.length || (AI[term] && AI[term].sig === sig)) return;
+  AI[term] = { sig, status: 'loading' };
+  if (OPEN === id) renderPanel(id);
+  if (!PROFILE) api('/ai/perfil').then(p => { PROFILE = p; }).catch(() => {});
+  try {
+    const r = await api('/ai/escolher', { method: 'POST', body: JSON.stringify({
+      term, recipes: it.recipes || [], amounts: it.amounts || [],
+      candidates: list.slice(0, 40).map(c => ({
+        pid: c.pid, name: c.name, brand: c.brand, price: c.price,
+        price_per_unit: c.price_per_unit, category: c.category, vezes: c.vezes })),
+    }) });
+    if (AI[term].sig !== sig) return;   // entretanto pesquisaste outra coisa
+    AI[term] = { sig, status: r.llm ? 'done' : (r.erro ? 'error' : 'off'), ...r };
+    // Pré-marcar só o que está por decidir e onde ainda não tocaste: o que
+    // escolheste antes, ou estás a escolher agora, não se desfaz.
+    if (r.llm && r.escolhas.length && it.status === 'por_decidir' && !TOUCHED.has(id)) {
+      SELECTED.set(id, new Set(r.escolhas.map(e => e.pid)));
+      AI[term].preselected = true;
+    }
+  } catch (e) {
+    if (AI[term].sig === sig) AI[term] = { sig, status: 'error', erro: e.message };
+  }
+  if (OPEN === id) renderPanel(id);
 }
 
 async function searchMore(id) {
@@ -1443,7 +1553,7 @@ $('#send').onclick = async () => {
       if (x.ok) {
         const qtd = x.line ? `${x.line.quantity} ${x.line.unit || ''}`.trim() : '';
         const nota = x.fallback
-          ? `\n     ↳ ${esc(x.fallback)}; usou-se esta alternativa` : '';
+          ? `\n     ↳ ${esc(x.fallback)}${x.substituto ? '' : '; usou-se esta alternativa'}` : '';
         return `✅ ${de} → ${produto}${qtd ? ' — ' + qtd : ''}${nota}`;
       }
       const outras = (x.tambem_falharam || [])

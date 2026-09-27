@@ -374,6 +374,40 @@ class SuggestionsView(HomeAssistantView):
                           b.get("produto") or "")
 
 
+class ChooseView(HomeAssistantView):
+    """O LLM olha para as hipóteses de um item: escolhas, grupos, fora.
+
+    O painel manda os produtos que está a mostrar — são esses que interessa
+    arrumar, e evita repetir a pesquisa aqui.
+    """
+
+    url = f"{API_BASE}/ai/escolher"
+    name = "api:continente:ai:choose"
+    requires_auth = False
+
+    async def post(self, request: web.Request) -> web.Response:
+        hass = request.app["hass"]
+        c = _coordinator(hass)
+        b = await request.json()
+        return await _run(hass, c.chooser.analyse, b["term"],
+                          b.get("candidates") or [], b.get("recipes") or [],
+                          b.get("amounts") or [])
+
+
+class ProfileView(HomeAssistantView):
+    """O que a IA tira das encomendas sobre os gostos da casa."""
+
+    url = f"{API_BASE}/ai/perfil"
+    name = "api:continente:ai:profile"
+    requires_auth = False
+
+    async def get(self, request: web.Request) -> web.Response:
+        hass = request.app["hass"]
+        c = _coordinator(hass)
+        refresh = request.query.get("refresh") == "true"
+        return await _run(hass, lambda: c.chooser.profile(refresh=refresh))
+
+
 class OrdersView(HomeAssistantView):
     url = f"{API_BASE}/orders"
     name = "api:continente:orders"
@@ -426,6 +460,7 @@ ALL_VIEWS = [
     # A rota fixa antes da que apanha qualquer número.
     OrdersView, OrdersSyncView, OrderView,
     ItemsProposeView, ItemsDecisionView, SuggestionsView, ParseRequestView,
+    ChooseView, ProfileView,
 ]
 
 

@@ -44,6 +44,9 @@ class ShoppingSync:
         # A lista do Cookidoo custa um login e três pedidos. As decisões de
         # mapeamento não a alteram, por isso guarda-se até pedires outra.
         self._cached_list: dict | None = None
+        # O LLM a escolher substitutos (`chooser.Chooser`); posto pelo
+        # coordinator, `None` sem Ollama.
+        self.chooser = None
         # Preços dos candidatos, para não voltar ao site a cada comparação:
         # pid -> (quando, info).
         self._price_cache: dict[str, tuple[float, dict]] = {}
@@ -409,6 +412,11 @@ class ShoppingSync:
                 return result
             tried.append(result)
 
+        # Nenhum dos aceites serviu: o LLM procura o equivalente mais parecido.
+        substitute = self._substitute(entry, tried)
+        if substitute:
+            return substitute
+
         # Nenhum serviu: devolve-se a primeira tentativa, com nota das outras.
         final = tried[0]
         if len(tried) > 1:
@@ -417,6 +425,38 @@ class ShoppingSync:
                 for t in tried[1:]
             ]
         return final
+
+    def _substitute(self, entry: dict, tried: list[dict]) -> dict | None:
+        """Põe no carrinho o substituto que o LLM escolher, se houver.
+
+        Não muda o mapeamento: é uma troca desta vez, e o relatório do envio
+        di-lo com a razão. Fica à tua frente no carrinho antes de pagares.
+        """
+        if self.chooser is None or not self.chooser.available():
+            return None
+        term = entry["terms"][0]
+        try:
+            results = self.continente.search(term, limit=36)["results"]
+        except Exception:  # noqa: BLE001 - sem pesquisa, sem substituto
+            return None
+        pick = self.chooser.substitute(
+            term, [t["produto"] for t in tried], results,
+            exclude={str(t.get("pid")) for t in tried})
+        if not pick:
+            return None
+        try:
+            result = self.continente.add_to_cart(pick["pid"], entry["quantity"])
+        except Exception:  # noqa: BLE001
+            return None
+        if not result.get("ok"):
+            return None
+        result["terms"] = entry["terms"]
+        result["produto"] = (result.get("line") or {}).get("name") or pick["name"]
+        result["substituto"] = {"pid": pick["pid"], "razao": pick["razao"]}
+        result["fallback"] = (
+            f"{tried[0]['produto']} não deu ({tried[0].get('reason')}); "
+            f"substituto escolhido pela IA — {pick['razao']}")
+        return result
 
     def _mark_done(self, items: list[dict], bought_terms: set[str]) -> int:
         """Põe o visto no Cookidoo nos itens que entraram mesmo no carrinho.
