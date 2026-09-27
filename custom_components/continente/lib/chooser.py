@@ -59,11 +59,12 @@ SCHEMA_NEED = {
 SYSTEM_CHOOSE = """Ajudas uma casa portuguesa a escolher, no continente.pt, o produto para um item da lista de compras. Recebes o item, o que ele PRECISA, o perfil de compras da casa e os produtos da pesquisa, numerados.
 
 1. PRODUTOS: uma linha para CADA produto, pela ordem, do 1 ao último:
-   - "tipo": 1 a 3 palavras, minúsculas, tiradas do NOME do produto: a variedade que distingue os produtos desta lista entre si. Por exemplo, numa lista de iogurtes: "grego natural", "com sabor", "magro"; numa de natas: "culinária", "para bater". NUNCA a marca. O mesmo tipo escreve-se sempre igual.
+   - "tipo": 1 a 3 palavras, minúsculas, tiradas do NOME do produto: a variedade que distingue os produtos desta lista entre si. Se não há variedade, o nome genérico do produto ("banana", "cebola"). Por exemplo, numa lista de iogurtes: "grego natural", "com sabor", "magro"; numa de natas: "culinária", "para bater". NUNCA a marca. O mesmo tipo escreve-se sempre igual.
    - "serve": se o produto satisfaz o PRECISA.
      Quando o PRECISA diz "qualquer tipo", serve TUDO o que é esse produto, seja qual for o sabor, variedade, marca ou tamanho; false só para outra coisa que o contém ou partilha a palavra (sopa de cebola, polpa com cebola e bolachas de cebola não são cebola).
      Quando o PRECISA pede uma variedade, false também para as outras variedades.
-2. ESCOLHAS: até 3 produtos com serve = true, o melhor primeiro: o que a casa já compra (os que dizem "comprado 5×", por exemplo), depois o que bate com o perfil, depois o mais barato por kg, l ou unidade. Razão curta (máx. 12 palavras), só com factos das linhas ou do perfil; escreve números concretos, nunca "N×"."""
+     Um produto de outra secção da loja (padaria ou pastelaria numa pesquisa de fruta) nunca serve.
+2. ESCOLHAS: 1 a 3 produtos com serve = true, o melhor primeiro. Uma segunda ou terceira só se for uma alternativa que a casa aceitaria sem estranhar no lugar da primeira (outra marca ou tamanho do mesmo produto); nunca para preencher — na dúvida, uma só. Ordem de preferência: o que a casa já compra (os que dizem "comprado 5×", por exemplo), depois o que bate com o perfil, depois o mais barato por kg, l ou unidade. Razão curta (máx. 12 palavras), só com factos das linhas ou do perfil; escreve números concretos, nunca "N×"."""
 
 SCHEMA_CHOOSE = {
     "type": "object",
@@ -100,6 +101,36 @@ def _origin(term: str, recipes=None, amounts=None) -> str:
     return f'Item: "{term}" ' + (f"({'; '.join(parts)})" if parts else "(escrito à mão)")
 
 
+def _aisle(product: dict) -> str | None:
+    """As duas primeiras partes da categoria: "Frescos/Frutas"."""
+    parts = [p.strip() for p in (product.get("category") or "").split("/") if p.strip()]
+    return "/".join(parts[:2]).lower() if len(parts) >= 2 else None
+
+
+def _kind(text, product: dict) -> str:
+    """O tipo, limpo. Uma marca ou o nome inteiro não são um tipo."""
+    kind = " ".join((text or "").lower().split())
+    brand = (product.get("brand") or "").lower()
+    if not kind or (brand and (kind in brand or brand in kind)):
+        return ""
+    if kind == " ".join((product.get("name") or "").lower().split()):
+        return ""
+    return kind
+
+
+def _groups(kinds: dict[str, list[str]]) -> list[dict]:
+    """Grupos só quando arrumam alguma coisa: pelo menos dois, e não um por
+    produto — "continente · 1", "pão · 1" é ruído, não arrumação."""
+    ordered = sorted(kinds.items(), key=lambda kv: -len(kv[1]))
+    if len(ordered) < 2 or len(ordered[0][1]) < 2:
+        return []
+    groups = [{"nome": k, "pids": v} for k, v in ordered[:MAX_GROUPS - 1]]
+    rest = [p for _, v in ordered[MAX_GROUPS - 1:] for p in v]
+    if rest:
+        groups.append({"nome": "outros", "pids": rest})
+    return groups
+
+
 def _one_row_each(n: int) -> dict:
     """O schema com exatamente uma linha por produto.
 
@@ -124,7 +155,7 @@ SCHEMA_SUBSTITUTE = {
     "required": ["n", "razao"],
 }
 
-PROMPT_VERSION = 5
+PROMPT_VERSION = 6
 
 
 class Chooser:
@@ -232,46 +263,60 @@ class Chooser:
             _LOGGER.warning("escolha para %r: %s", term, exc)
             return {**empty, "erro": str(exc)}
 
+        by_pid = {c["pid"]: c for c in cands}
+
         def pid(n):
             return cands[n - 1]["pid"] if isinstance(n, int) and 1 <= n <= len(cands) else None
-
-        chosen, seen = [], set()
-        for c in answer.get("escolhas", []):
-            p = pid(c.get("n"))
-            if p and p not in seen:
-                seen.add(p)
-                chosen.append({"pid": p, "razao": (c.get("razao") or "").strip()})
 
         # O "tipo" sai mais certo do que o "serve": com um modelo pequeno, as
         # natas de culinária da Parmalat vinham "culinária" e "não serve" ao
         # lado das da Continente, "culinária" e "serve". Um produto do mesmo
-        # tipo de um que serve também serve; só se esconde um tipo inteiro.
+        # tipo de um que serve também serve.
         rows: dict[str, tuple[str, bool]] = {}
         for row in answer.get("produtos", []):
             p = pid(row.get("n"))
             if p and p not in rows:
-                kind = " ".join((row.get("tipo") or "").lower().split())
-                rows[p] = (kind, row.get("serve") is not False or p in seen)
+                rows[p] = (_kind(row.get("tipo"), by_pid[p]), row.get("serve") is not False)
         good_kinds = {kind for kind, ok in rows.values() if ok and kind}
-        kinds: dict[str, list[str]] = {}
-        out_of_place = set()
-        for p, (kind, ok) in rows.items():
-            if not ok and kind not in good_kinds:
-                out_of_place.add(p)
-            elif kind:
-                kinds.setdefault(kind, []).append(p)
-        # Esconder tudo seria pior do que não esconder nada: se o modelo diz
-        # que nenhum serve e não escolhe nenhum, mostra-se tudo na mesma.
+        # Num pedido genérico ("bananas, qualquer tipo") a Banana da Madeira
+        # serve tanto como a outra; o modelo pequeno diz que não. Aí só conta a
+        # secção da loja, mais abaixo. O "serve" do modelo vale quando o item
+        # pede uma variedade (natas para culinária).
+        generic = "qualquer" in need.lower()
+
+        def serves(p):
+            kind, ok = rows.get(p, ("", True))
+            return generic or ok or bool(kind and kind in good_kinds)
+
+        # Uma escolha que o próprio modelo diz não servir não conta — era assim
+        # que um donut Dunkin aparecia como terceira sugestão para bananas.
+        chosen, seen = [], set()
+        for c in answer.get("escolhas", []):
+            p = pid(c.get("n"))
+            if p and p not in seen and serves(p):
+                seen.add(p)
+                chosen.append({"pid": p, "razao": (c.get("razao") or "").strip()})
+
+        # A secção da loja da melhor escolha (Frescos/Frutas) é a do item. O
+        # que vem de outra secção (Frescos/Padaria) não é o item, diga o modelo
+        # o que disser — nem como escolha, nem na lista.
+        aisle = _aisle(by_pid[chosen[0]["pid"]]) if chosen else None
+        out_of_place = {p for p in by_pid
+                        if not serves(p) or (aisle and _aisle(by_pid[p]) not in (None, aisle))}
+        chosen = [c for c in chosen if c["pid"] not in out_of_place]
+        # Esconder tudo seria pior do que não esconder nada.
         if len(out_of_place) == len(cands):
             out_of_place = set()
 
-        ordered = sorted(kinds.items(), key=lambda kv: -len(kv[1]))
-        groups = [{"nome": k, "pids": v} for k, v in ordered[:MAX_GROUPS - 1]]
-        rest = [p for _, v in ordered[MAX_GROUPS - 1:] for p in v]
-        if rest:
-            groups.append({"nome": "outros", "pids": rest})
-        return {"llm": True, "precisa": need,
-                "escolhas": chosen, "grupos": groups, "fora": sorted(out_of_place)}
+        kinds: dict[str, list[str]] = {}
+        for c in cands:
+            kind = rows.get(c["pid"], ("", True))[0]
+            if kind and c["pid"] not in out_of_place:
+                kinds.setdefault(kind, []).append(c["pid"])
+        return {"llm": True, "precisa": need, "escolhas": chosen,
+                "grupos": _groups(kinds), "fora": sorted(out_of_place)}
+
+
 
     def need(self, term: str, recipes=None, amounts=None) -> str:
         """O que o item pede, numa frase: "natas para culinária"."""
@@ -291,7 +336,7 @@ class Chooser:
             parts = [c["name"], c.get("brand") or "-",
                      f'{c["price"]:.2f}€' if isinstance(c.get("price"), (int, float)) else "-",
                      c.get("price_per_unit") or "-",
-                     "/".join((c.get("category") or "-").split("/")[-2:])]
+                     c.get("category") or "-"]
             bought = f' | comprado {c["vezes"]}×' if c.get("vezes") else ""
             lines.append(f"{n}. " + " | ".join(parts) + bought)
         return "\n".join(lines)
