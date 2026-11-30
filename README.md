@@ -131,6 +131,12 @@ da cache.
 
 No computador do Ollama, `OLLAMA_HOST=0.0.0.0` para aceitar ligações da rede.
 
+## Exportar
+
+**Definições → Dispositivos e Serviços → Continente → ⋮ → Transferir
+diagnósticos** dá um JSON com os merges, as junções de nomes e as encomendas
+(sem credenciais nem sessões). É o que o `compras-mcp importar-ha` lê.
+
 ## Onde ficam os dados
 
 Em `config/continente/`:

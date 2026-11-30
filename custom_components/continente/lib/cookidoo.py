@@ -57,11 +57,12 @@ class CookidooClient:
     """Interface síncrona sobre a `cookidoo-api`."""
 
     def __init__(self, email: str | None = None, password: str | None = None,
-                 token_file: Path | None = None):
+                 token_file: Path | None = None, persist: bool = True):
         email, password = _require(email, password)
         self.email = email
         self.password = password
         self.token_file = token_file or config.COOKIDOO_TOKEN
+        self.persist = persist
         # Criados à primeira chamada, dentro do loop da thread.
         self._loop: asyncio.AbstractEventLoop | None = None
         self._thread: threading.Thread | None = None
@@ -234,7 +235,8 @@ class CookidooClient:
 
     def _load_token(self, client: Cookidoo) -> bool:
         """Retoma o login guardado. Bibliotecas antigas não sabem: faz-se login."""
-        if not hasattr(client, "load_token") or not self.token_file.exists():
+        if (not self.persist or not hasattr(client, "load_token")
+                or not self.token_file.exists()):
             return False
         try:
             client.load_token(self.token_file)
@@ -243,7 +245,7 @@ class CookidooClient:
         return True
 
     def _save_token(self, client: Cookidoo) -> None:
-        if not hasattr(client, "save_token"):
+        if not self.persist or not hasattr(client, "save_token"):
             return
         try:
             client.save_token(self.token_file)
